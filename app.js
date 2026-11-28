@@ -99,12 +99,22 @@ function datesView(){
   bindToggle();
 }
 let CUR = null;
+/* 本文の最後の行がハッシュタグだけなら、本文から切り離して別枠に出す */
+function splitTags(md, extra){
+  const lines = (md || '').replace(/\s+$/, '').split('\n');
+  const last = (lines[lines.length - 1] || '').trim();
+  let tags = [];
+  if(/^(#[^\s#]+\s*)+$/.test(last)){ tags = last.split(/\s+/).filter(Boolean); lines.pop(); }
+  if(!tags.length && Array.isArray(extra)) tags = extra.map(t => String(t).startsWith('#') ? String(t) : '#' + t);
+  return {body: lines.join('\n').replace(/\s+$/, '') + '\n', tags};
+}
 async function postView(id){
   const p = await getPost(id); if(!p){ $app.innerHTML = empty('記事が見つかりません'); return; }
   const imgs = (p.post_images || []).sort((a, b) => a.sort - b.sort);
   const header = imgs.find(i => i.kind === 'header');
-  CUR = {p, header};
-  let md = p.body_md || '';
+  const sp = splitTags(p.body_md, p.hashtags);
+  CUR = {p, header, body: sp.body, tags: sp.tags};
+  let md = sp.body;
   for(const im of imgs.filter(i => i.kind === 'inline')) md = md.split('(image:' + im.file_name + ')').join('(' + im.url + ')');
   const html = DOMPurify.sanitize(marked.parse(md, {gfm:true, breaks:true}));
   const isData = header && String(header.url).startsWith('data:');
@@ -116,8 +126,9 @@ async function postView(id){
      <div class="row" id="verify"><button type="button" data-act="rich">書式付きでコピー</button><button type="button" class="ghost" data-act="verify">コピー内容を確認</button></div>
      <p class="vres" id="vres" aria-live="polite"></p>
      <textarea class="raw" id="raw" readonly hidden></textarea></section>
+   <section class="sec"><h2>ハッシュタグ</h2>${sp.tags.length ? `<p class="hint" style="margin-top:0">noteの公開設定で入れてください。タグを押すと1つずつコピーできます。</p><div class="tags">${sp.tags.map((t, i) => `<button type="button" class="tag" data-act="tag" data-i="${i}">${esc(t)}</button>`).join('')}</div><div class="row"><button type="button" data-act="tags">まとめてコピー</button></div>` : empty('ハッシュタグはありません')}</section>
    <section class="sec"><h2>X投稿文</h2><p class="xt" id="xt"></p><div class="row"><button type="button" data-act="x">X投稿文をコピー</button></div></section>`;
-  document.getElementById('raw').value = p.body_md || '';
+  document.getElementById('raw').value = sp.body;
   document.getElementById('xt').innerHTML = esc(p.x_text).replace('（noteのURL）', '<mark>（noteのURL）</mark>');
 }
 
@@ -169,7 +180,7 @@ async function copyText(text, label, html){
 /* クリップボードの中身を実際に読み出して、Markdown原文と照合する（iPhoneでは「ペースト」の確認が出る） */
 const stats = s => ({chars:s.length, lines:s.split('\n').length, h:(s.match(/^#{2,3} /gm) || []).length, code:Math.floor((s.match(/^```/gm) || []).length / 2), bold:(s.match(/\*\*[^*\n]+\*\*/g) || []).length});
 async function verifyClipboard(){
-  const out = document.getElementById('vres'); const want = CUR && CUR.p.body_md;
+  const out = document.getElementById('vres'); const want = CUR && CUR.body;
   if(!want){ return; }
   let got;
   try { got = await navigator.clipboard.readText(); }
@@ -206,9 +217,11 @@ document.addEventListener('click', e => {
   const a = b.dataset.act;
   if(a === 'title') copyText(CUR.p.title, 'タイトル');
   else if(a === 'x') copyText(CUR.p.x_text, 'X投稿文');
-  else if(a === 'body') copyText(CUR.p.body_md, '本文');
-  else if(a === 'rich') copyText(CUR.p.body_md, '本文', noteHtml(CUR.p.body_md));
+  else if(a === 'body') copyText(CUR.body, '本文');
+  else if(a === 'rich') copyText(CUR.body, '本文', noteHtml(CUR.body));
   else if(a === 'verify') verifyClipboard();
+  else if(a === 'tags') copyText(CUR.tags.join(' '), 'ハッシュタグ');
+  else if(a === 'tag') copyText(CUR.tags[+b.dataset.i], 'ハッシュタグ');
   else if(a === 'image') saveImage();
   else if(a === 'raw'){ const r = document.getElementById('raw'); r.hidden = !r.hidden; }
 });

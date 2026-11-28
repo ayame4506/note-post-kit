@@ -98,3 +98,5 @@ button:focus-visible,.lnk:focus-visible,a:focus-visible,input:focus-visible{outl
 .vres:empty{display:none}
 .vres.ok{padding:10px 12px;background:var(--ok);color:var(--okink)}
 .vres.ng{padding:10px 12px;background:var(--ng);color:#fff}
+.tags{display:flex;flex-wrap:wrap;gap:8px}
+.tags .tag{flex:0 0 auto;min-height:40px;padding:6px 12px;font-size:15px;border-radius:999px;background:var(--code);color:var(--navy);border:1px solid var(--line)}
