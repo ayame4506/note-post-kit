@@ -94,3 +94,7 @@ button:focus-visible,.lnk:focus-visible,a:focus-visible,input:focus-visible{outl
 .toast.ng{background:var(--ng);color:#fff}
 .err{color:var(--ng);font-weight:700;margin:0}
 @media (prefers-reduced-motion:reduce){.toast{transition:none}.card:active,button:active{transform:none}}
+.vres{white-space:pre-wrap;font-size:14px;line-height:1.6;margin:8px 0 0;padding:0;border-radius:8px}
+.vres:empty{display:none}
+.vres.ok{padding:10px 12px;background:var(--ok);color:var(--okink)}
+.vres.ng{padding:10px 12px;background:var(--ng);color:#fff}

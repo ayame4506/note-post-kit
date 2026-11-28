@@ -113,6 +113,8 @@ async function postView(id){
    <section class="sec"><h2>本文</h2><div class="row" style="margin-top:0"><button type="button" data-act="body">本文を全文コピー</button></div>
      <article class="art">${html}</article>
      <div class="row"><button type="button" data-act="body">本文を全文コピー</button><button type="button" class="ghost" data-act="raw">原文を表示</button></div>
+     <div class="row" id="verify" hidden><button type="button" class="ghost" data-act="verify">コピー内容を確認</button><button type="button" class="ghost" data-act="rich">書式付きでコピー（予備）</button></div>
+     <p class="vres" id="vres" aria-live="polite"></p>
      <textarea class="raw" id="raw" readonly hidden></textarea></section>
    <section class="sec"><h2>X投稿文</h2><p class="xt" id="xt"></p><div class="row"><button type="button" data-act="x">X投稿文をコピー</button></div></section>`;
   document.getElementById('raw').value = p.body_md || '';
@@ -120,20 +122,69 @@ async function postView(id){
 }
 
 /* ---------- コピーと保存 ---------- */
+/* 予備のコピー（古い方式）。iPhoneでは「選択できていないのに成功を返す」ことがあるため、
+   画面内に置いた編集可能な欄を実際に全選択できたか確かめてからコピーし、確かめられなければ失敗扱いにする */
 function copyFallback(text){
-  const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', '');
-  ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0'; document.body.appendChild(ta);
-  ta.select(); ta.setSelectionRange(0, text.length); let ok = false; try { ok = document.execCommand('copy'); } catch(e){}
-  ta.remove(); return ok;
+  const ta = document.createElement('textarea'); ta.value = text;
+  ta.setAttribute('aria-hidden', 'true'); ta.contentEditable = 'true';
+  ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0.01;font-size:16px;z-index:-1';
+  document.body.appendChild(ta);
+  let ok = false;
+  try {
+    ta.focus({preventScroll:true}); ta.select(); ta.setSelectionRange(0, text.length);
+    const selected = ta.selectionEnd - ta.selectionStart === text.length;
+    if(selected) ok = document.execCommand('copy') === true;
+  } catch(e){}
+  ta.blur(); ta.remove(); return ok;
 }
-async function copyText(text, label){
+/* 本文の書き込み：Markdown原文を text/plain だけで書く（ChatGPTのコードブロックのコピーと同じ形）。
+   rich=true のときは text/html（書式付き）も一緒に書く */
+async function writeClipboard(text, html){
+  const cb = navigator.clipboard;
+  if(cb && window.isSecureContext){
+    try {
+      if(html && window.ClipboardItem && cb.write){
+        // iPhoneのSafariは、タップの処理の中で ClipboardItem を同期的に作る必要がある
+        await cb.write([new ClipboardItem({'text/plain': new Blob([text], {type:'text/plain'}), 'text/html': new Blob([html], {type:'text/html'})})]);
+      } else {
+        await cb.writeText(text);
+      }
+      return {ok:true, how:'api'};
+    } catch(e){ if(html) return {ok:false, reason:e && e.name}; var reason = e && e.name; }
+  }
+  if(html) return {ok:false, reason:'unsupported'};
+  return copyFallback(text) ? {ok:true, how:'legacy'} : {ok:false, reason};
+}
+let LAST = null;   // 直前に本文としてコピーした内容（確認用）
+async function copyText(text, label, html){
   if(!text){ toast(label + 'がありません', true); return; }
-  let ok = false, reason = '';
-  if(navigator.clipboard && window.isSecureContext){ try { await navigator.clipboard.writeText(text); ok = true; } catch(e){ reason = e && e.name; } }
-  if(!ok) ok = copyFallback(text);
-  if(ok) return toast('コピーしました');
-  toast('コピーできませんでした' + (reason ? '（' + reason + '）' : '') + '。「原文を表示」を長押しして全選択し、コピーしてください', true);
-  if(label === '本文'){ const r = document.getElementById('raw'); r.hidden = false; r.focus(); r.select(); }
+  const r = await writeClipboard(text, html);
+  if(r.ok){
+    if(label === '本文'){ LAST = text; const v = document.getElementById('verify'); if(v) v.hidden = false; }
+    return toast(label === '本文' ? 'コピーしました（' + text.length + '文字）' : 'コピーしました');
+  }
+  toast('コピーできませんでした' + (r.reason ? '（' + r.reason + '）' : '') + '。「原文を表示」を長押しして全選択し、コピーしてください', true);
+  if(label === '本文'){ const raw = document.getElementById('raw'); raw.hidden = false; raw.focus(); raw.select(); }
+}
+/* クリップボードの中身を実際に読み出して、Markdown原文と照合する（iPhoneでは「ペースト」の確認が出る） */
+const stats = s => ({chars:s.length, lines:s.split('\n').length, h:(s.match(/^#{2,3} /gm) || []).length, code:Math.floor((s.match(/^```/gm) || []).length / 2), bold:(s.match(/\*\*[^*\n]+\*\*/g) || []).length});
+async function verifyClipboard(){
+  const out = document.getElementById('vres'); const want = CUR && CUR.p.body_md;
+  if(!want){ return; }
+  let got;
+  try { got = await navigator.clipboard.readText(); }
+  catch(e){ out.className = 'vres ng'; out.textContent = '読み出せませんでした（' + (e && e.name) + '）。「ペースト」の確認が出たら、それをタップしてください。'; return; }
+  got = got.replace(/\r\n?/g, '\n');
+  const a = stats(want), b = stats(got);
+  const row = (k, n) => `${n}：原文 ${a[k]} ／ クリップボード ${b[k]}${a[k] === b[k] ? '' : ' ← 違います'}`;
+  if(got === want){ out.className = 'vres ok'; out.textContent = '一致しました。Markdown原文がそのまま入っています。\n' + [row('chars','文字数'), row('h','見出し'), row('code','コード'), row('bold','太字')].join('\n'); return; }
+  let i = 0; while(i < got.length && got[i] === want[i]) i++;
+  out.className = 'vres ng';
+  out.textContent = '一致しません。もう一度「本文を全文コピー」を押してください。\n' + [row('chars','文字数'), row('lines','行数'), row('h','見出し'), row('code','コード'), row('bold','太字')].join('\n') + '\n最初に違う位置：' + (i + 1) + '文字目「' + want.slice(i, i + 12) + '」';
+}
+/* 書式付き（HTML）：noteが見出し・太字・コードとして受け取れる素直なHTMLにする */
+function noteHtml(md){
+  return DOMPurify.sanitize(marked.parse(md, {gfm:true, breaks:false}), {ALLOWED_TAGS:['h2','h3','p','strong','em','b','i','ul','ol','li','pre','code','blockquote','a','br','hr','del'], ALLOWED_ATTR:['href']});
 }
 function dataBlob(u){ const [m, d] = u.split(','); const bin = atob(d); const a = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], {type: m.slice(5).split(';')[0]}); }
 let DL = null;
@@ -156,6 +207,8 @@ document.addEventListener('click', e => {
   if(a === 'title') copyText(CUR.p.title, 'タイトル');
   else if(a === 'x') copyText(CUR.p.x_text, 'X投稿文');
   else if(a === 'body') copyText(CUR.p.body_md, '本文');
+  else if(a === 'rich') copyText(CUR.p.body_md, '本文', noteHtml(CUR.p.body_md));
+  else if(a === 'verify') verifyClipboard();
   else if(a === 'image') saveImage();
   else if(a === 'raw'){ const r = document.getElementById('raw'); r.hidden = !r.hidden; }
 });
