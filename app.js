@@ -24,7 +24,7 @@ const t = p => p.scheduled_at ? new Date(p.scheduled_at).getTime() : 0;
 /* ---------- 鍵（URLの # の後ろに付く合言葉。サーバーの記録には残らない） ---------- */
 function takeKey(){
   const m = location.hash.match(/[&#]k=([A-Za-z0-9_-]{20,})/);
-  if(m){ store.set('kit.key', m[1]); history.replaceState(null, '', location.pathname + location.search + location.hash.replace(/&?k=[A-Za-z0-9_-]+/, '')); }
+  if(m) store.set('kit.key', m[1]);   // URLから消さない（このままブックマークできるように）
   return store.get('kit.key', null);
 }
 async function call(body){
