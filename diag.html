@@ -19,7 +19,7 @@ button{font:inherit;font-weight:700;width:100%;padding:12px;border-radius:10px;b
 </head>
 <body>
 <h1>コピー診断</h1>
-<p class="lead">ボタンを1つ押す → noteアプリの新規作成に貼る → 見出し・太字・コードが反映されたかを記録。1〜5を順に試してください。</p>
+<p class="lead">ボタンを1つ押す → noteアプリの新規作成に貼る → 見出し・太字・コードが反映されたかを記録。6と7を試してください（1〜5はnoteアプリでは×と確認済み）。</p>
 <div id="list"></div>
 <script>
 // ChatGPTで成功した見本と同じ文章
@@ -34,12 +34,26 @@ function legacy(text){
   try { ok = sel && document.execCommand('copy'); } catch(e){}
   ta.remove(); if(!ok) throw new Error(sel ? 'execCommand失敗' : '選択できない');
 }
+// 見本Aを書式付き（HTML）にしたもの
+const H = '<h2>7÷2は、3.5ではなかった</h2><p>次のコードの実行結果はどうなるでしょうか。</p><pre><code>int a = 7;\nint b = 2;\ndouble c = a / b;</code></pre><p><strong>正解は3.0です。</strong></p><h3>今回覚えたこと</h3><ul><li>int同士の除算は整数になる</li><li>小数点以下は切り捨てられる</li><li>doubleに代入しても、計算結果は変わらない</li></ul><blockquote><p>分かったつもりと、分かっていることは違う。</p></blockquote><p>#Java #プログラミング学習</p>';
+// 画面に表示した書式付きの文章を選択してコピー（Safariで長押しコピーしたのと同じ形になる）
+function richSelect(){
+  const box = document.createElement('div'); box.innerHTML = H; box.contentEditable = 'true';
+  box.style.cssText = 'position:fixed;top:0;left:0;width:300px;max-height:1px;overflow:hidden;opacity:0.01;font-size:16px';
+  document.body.appendChild(box);
+  const rg = document.createRange(); rg.selectNodeContents(box);
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg);
+  let ok = false; try { ok = document.execCommand('copy'); } catch(e){}
+  sel.removeAllRanges(); box.remove(); if(!ok) throw new Error('execCommand失敗');
+}
 const tests = [
   ['1', 'ChatGPTの見本・いまの方式', 'writeText（投稿キットの「本文を全文コピー」と同じ）', () => navigator.clipboard.writeText(A)],
   ['2', 'ChatGPTの見本・文字だけ指定', 'ClipboardItem に text/plain だけ', () => navigator.clipboard.write([new ClipboardItem({'text/plain': new Blob([A], {type:'text/plain'})})])],
   ['3', 'ChatGPTの見本・古い方式', 'execCommand(copy)', async () => legacy(A)],
   ['4', '投稿キットの書き方・いまの方式', '太字のすぐ後ろに文が続く形（writeText）', () => navigator.clipboard.writeText(B)],
   ['5', '投稿キットの書き方・古い方式', '太字のすぐ後ろに文が続く形（execCommand）', async () => legacy(B)],
+  ['6', '書式付き（HTML）', 'ClipboardItem に text/html と text/plain', () => navigator.clipboard.write([new ClipboardItem({'text/html': new Blob([H], {type:'text/html'}), 'text/plain': new Blob([A], {type:'text/plain'})})])],
+  ['7', '書式付き（表示を選択してコピー）', '画面の書式付き文章を選択して execCommand（長押しコピーと同じ形）', async () => richSelect()],
 ];
 const list = document.getElementById('list');
 for(const [n, name, how, fn] of tests){
