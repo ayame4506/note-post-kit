@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>コピー診断</title>
+<style>
+body{font:16px/1.6 -apple-system,sans-serif;margin:0;padding:16px;background:#f6f7f9;color:#1b1f24}
+h1{font-size:20px;margin:0 0 6px}
+p.lead{font-size:14px;color:#555;margin:0 0 14px}
+.t{background:#fff;border:1px solid #dde;border-radius:12px;padding:12px 14px;margin:0 0 12px}
+.t b{display:block;font-size:17px}
+.t small{display:block;color:#666;font-size:13px;margin:2px 0 8px}
+button{font:inherit;font-weight:700;width:100%;padding:12px;border-radius:10px;border:0;background:#1e3a5f;color:#fff}
+.r{font-size:13px;margin-top:6px;color:#2a6}
+.r.ng{color:#c33}
+</style>
+</head>
+<body>
+<h1>コピー診断</h1>
+<p class="lead">ボタンを1つ押す → noteアプリの新規作成に貼る → 見出し・太字・コードが反映されたかを記録。1〜5を順に試してください。</p>
+<div id="list"></div>
+<script>
+// ChatGPTで成功した見本と同じ文章
+const A = "## 7÷2は、3.5ではなかった\n\n次のコードの実行結果はどうなるでしょうか。\n\n```java\nint a = 7;\nint b = 2;\ndouble c = a / b;\n```\n\n**正解は3.0です。**\n\n### 今回覚えたこと\n\n- int同士の除算は整数になる\n- 小数点以下は切り捨てられる\n- doubleに代入しても、計算結果は変わらない\n\n> 分かったつもりと、分かっていることは違う。\n\n#Java #プログラミング学習";
+// 投稿キットの本文と同じ書き方（太字のすぐ後ろに文が続く）
+const B = "## 7÷2は、3.5ではなかった\n\n```java\nint a = 7;\nint b = 2;\ndouble c = a / b;\n```\n\n答えは3.5。……と答えました。\n\n**正解は3.0です。**右辺が先に「int同士の割り算」として計算されて3になります。\n\nこのシリーズでは、**正解した問題より、間違えた問題を中心に**残していきます。\n\n- 読むほうは先に進んでいる\n- 自分で書くほうは課題がある";
+function legacy(text){
+  const ta = document.createElement('textarea'); ta.value = text; ta.contentEditable = 'true';
+  ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0.01;font-size:16px';
+  document.body.appendChild(ta); ta.focus({preventScroll:true}); ta.select(); ta.setSelectionRange(0, text.length);
+  const sel = ta.selectionEnd - ta.selectionStart === text.length; let ok = false;
+  try { ok = sel && document.execCommand('copy'); } catch(e){}
+  ta.remove(); if(!ok) throw new Error(sel ? 'execCommand失敗' : '選択できない');
+}
+const tests = [
+  ['1', 'ChatGPTの見本・いまの方式', 'writeText（投稿キットの「本文を全文コピー」と同じ）', () => navigator.clipboard.writeText(A)],
+  ['2', 'ChatGPTの見本・文字だけ指定', 'ClipboardItem に text/plain だけ', () => navigator.clipboard.write([new ClipboardItem({'text/plain': new Blob([A], {type:'text/plain'})})])],
+  ['3', 'ChatGPTの見本・古い方式', 'execCommand(copy)', async () => legacy(A)],
+  ['4', '投稿キットの書き方・いまの方式', '太字のすぐ後ろに文が続く形（writeText）', () => navigator.clipboard.writeText(B)],
+  ['5', '投稿キットの書き方・古い方式', '太字のすぐ後ろに文が続く形（execCommand）', async () => legacy(B)],
+];
+const list = document.getElementById('list');
+for(const [n, name, how, fn] of tests){
+  const d = document.createElement('div'); d.className = 't';
+  d.innerHTML = `<b>${n}. ${name}</b><small>${how}</small><button type="button">${n} をコピー</button><div class="r"></div>`;
+  const r = d.querySelector('.r');
+  d.querySelector('button').onclick = () => {
+    let p; try { p = fn(); } catch(e){ p = Promise.reject(e); }
+    Promise.resolve(p)
+      .then(() => { r.className = 'r'; r.textContent = n + ' をコピーしました。noteアプリに貼って確認してください'; })
+      .catch(e => { r.className = 'r ng'; r.textContent = '失敗：' + (e && (e.name + ' ' + e.message)); });
+  };
+  list.appendChild(d);
+}
+</script>
+</body>
+</html>
