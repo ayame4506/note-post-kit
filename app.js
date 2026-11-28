@@ -120,13 +120,13 @@ async function postView(id){
   const isData = header && String(header.url).startsWith('data:');
   $app.innerHTML = `<section class="sec"><h2>タイトル</h2><p class="ttl">${esc(p.title)}</p><div class="row"><button type="button" data-act="title">タイトルをコピー</button></div></section>
    <section class="sec"><h2>見出し画像</h2>${header ? `<img class="img" src="${esc(header.url)}" alt="見出し画像" width="1280" height="670"><div class="row"><button type="button" data-act="image">画像を保存</button>${isData ? '' : `<a class="lnk" href="${esc(header.url)}" target="_blank" rel="noopener">画像を開く</a>`}</div><p class="hint">保存できないときは、画像を長押しして保存してください。</p>` : empty('見出し画像はまだありません')}</section>
+   <section class="sec"><h2>ハッシュタグ</h2>${sp.tags.length ? `<p class="hint" style="margin-top:0">noteの公開設定で入れてください。タグを押すと1つずつコピーできます。</p><div class="tags">${sp.tags.map((t, i) => `<button type="button" class="tag" data-act="tag" data-i="${i}">${esc(t)}</button>`).join('')}</div><div class="row"><button type="button" data-act="tags">まとめてコピー</button></div>` : empty('ハッシュタグはありません')}</section>
    <section class="sec"><h2>本文</h2><div class="row" style="margin-top:0"><button type="button" data-act="body">本文を全文コピー</button></div>
      <article class="art">${html}</article>
      <div class="row"><button type="button" data-act="body">本文を全文コピー</button><button type="button" class="ghost" data-act="raw">原文を表示</button></div>
      <div class="row" id="verify"><button type="button" data-act="rich">書式付きでコピー</button><button type="button" class="ghost" data-act="verify">コピー内容を確認</button></div>
      <p class="vres" id="vres" aria-live="polite"></p>
      <textarea class="raw" id="raw" readonly hidden></textarea></section>
-   <section class="sec"><h2>ハッシュタグ</h2>${sp.tags.length ? `<p class="hint" style="margin-top:0">noteの公開設定で入れてください。タグを押すと1つずつコピーできます。</p><div class="tags">${sp.tags.map((t, i) => `<button type="button" class="tag" data-act="tag" data-i="${i}">${esc(t)}</button>`).join('')}</div><div class="row"><button type="button" data-act="tags">まとめてコピー</button></div>` : empty('ハッシュタグはありません')}</section>
    <section class="sec"><h2>X投稿文</h2><p class="xt" id="xt"></p><div class="row"><button type="button" data-act="x">X投稿文をコピー</button></div></section>`;
   document.getElementById('raw').value = sp.body;
   document.getElementById('xt').innerHTML = esc(p.x_text).replace('（noteのURL）', '<mark>（noteのURL）</mark>');
