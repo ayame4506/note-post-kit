@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1e3a5f">
+<title>投稿キット</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="appbar">
+  <button type="button" id="back" class="back" hidden aria-label="一覧に戻る"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>一覧に戻る</button>
+  <span class="brand">投稿キット</span>
+</header>
+<main id="app" aria-live="polite"><p class="empty">読み込み中…</p></main>
+<nav class="tabs" id="tabs" aria-label="画面">
+  <a href="#home" data-nav="home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>予定</a>
+  <a href="#category" data-nav="category"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>カテゴリ別</a>
+  <a href="#dates" data-nav="dates"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg>日付別</a>
+</nav>
+<nav class="bar" id="bar" hidden aria-label="操作">
+  <button type="button" data-act="title">タイトル<b>コピー</b></button>
+  <button type="button" data-act="image">見出し画像<b>保存</b></button>
+  <button type="button" data-act="body">本文<b>全文コピー</b></button>
+  <button type="button" data-act="x">X投稿文<b>コピー</b></button>
+</nav>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="vendor/marked.umd.js"></script>
+<script src="vendor/purify.min.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
