@@ -113,7 +113,7 @@ async function postView(id){
    <section class="sec"><h2>本文</h2><div class="row" style="margin-top:0"><button type="button" data-act="body">本文を全文コピー</button></div>
      <article class="art">${html}</article>
      <div class="row"><button type="button" data-act="body">本文を全文コピー</button><button type="button" class="ghost" data-act="raw">原文を表示</button></div>
-     <div class="row" id="verify" hidden><button type="button" class="ghost" data-act="verify">コピー内容を確認</button><button type="button" class="ghost" data-act="rich">書式付きでコピー（予備）</button></div>
+     <div class="row" id="verify"><button type="button" data-act="rich">書式付きでコピー</button><button type="button" class="ghost" data-act="verify">コピー内容を確認</button></div>
      <p class="vres" id="vres" aria-live="polite"></p>
      <textarea class="raw" id="raw" readonly hidden></textarea></section>
    <section class="sec"><h2>X投稿文</h2><p class="xt" id="xt"></p><div class="row"><button type="button" data-act="x">X投稿文をコピー</button></div></section>`;
