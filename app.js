@@ -112,7 +112,10 @@ function homeView(){
   $app.innerHTML = `${todoPanel()}${pushBox()}<p class="hello">${esc(fmtLong.format(new Date()))}</p>
     <section class="panel hero"><h2 class="ph">${IC.cal}次の投稿</h2>${nextCard}</section>
     ${panel('今後の投稿 <small>予定・準備状況</small>', later.length ? rows(later) : empty('ほかの予定はありません'), open.length > 6 ? '<a class="more" href="#list-open">すべて見る' + IC.chev + '</a>' : '')}
-    ${panel('最近の公開記事', recent.length ? rows(recent, {label:true, ext:true, noChip:true}) : empty('公開済みの記事はありません'), '<a class="more" href="#list-published">すべて見る' + IC.chev + '</a>')}`;
+    ${panel('最近の公開記事', recent.length ? rows(recent, {label:true, ext:true, noChip:true}) : empty('公開済みの記事はありません'), '<a class="more" href="#list-published">すべて見る' + IC.chev + '</a>')}
+    <section class="linkbox"><b>編集デスクのリンク（合言葉入り・ホームが開きます）</b>
+      <p class="hint">ブックマークやメモに保存しておくと、ホーム画面に追加し直すときに使えます。人には共有しないでください。</p>
+      <div class="row"><button type="button" class="ghost" id="copyhome">${IC.copy}ホームのリンクをコピー</button><a class="lnk" id="openhome" href="${esc(homeUrl())}" target="_blank" rel="noopener">${IC.ext}Safariで開く</a></div></section>`;
 }
 
 /* ---------- やること（投稿／判断／スクショ依頼／締切） ---------- */
@@ -427,6 +430,7 @@ document.addEventListener('click', e => {
   const an = e.target.closest('[data-ans]'); if(an){ answerTask(an); return; }
   if(e.target.closest('#pon')){ enablePush(); return; }
   if(e.target.closest('#ptest')){ testPush(); return; }
+  if(e.target.closest('#copyhome')){ writeClipboard(homeUrl()).then(r => toast(r.ok ? 'ホームのリンクをコピーしました' : 'コピーできませんでした', !r.ok)); return; }
   const ym = e.target.closest('[data-ym]');
   if(ym){ location.replace('#schedule-' + ym.dataset.ym + keyTail()); return; }
   const tb = e.target.closest('[data-tab]');
@@ -448,8 +452,14 @@ document.addEventListener('click', e => {
 /* ---------- 画面の切り替え ---------- */
 let lastList = '#home', inApp = false;
 $back.addEventListener('click', () => { if(inApp) history.back(); else location.hash = lastList; });
+/* アドレスに合言葉がなければ付け直す（どの画面からホーム画面に追加・ブックマークしても開けるように） */
+function keepKeyInUrl(){
+  const k = store.get('kit.key', null);
+  if(k && !/[&#]k=/.test(location.hash)) history.replaceState(null, '', '#' + (location.hash.replace(/^#/, '') || 'home') + '&k=' + k);
+}
+const homeUrl = () => { const k = store.get('kit.key', null); return location.origin + location.pathname + '#home' + (k ? '&k=' + k : ''); };
 async function route(){
-  takeKey();
+  takeKey(); keepKeyInUrl();
   const h = location.hash.replace(/^#/, '').split('&')[0];
   const i = h.indexOf('-'); let view = i < 0 ? (h || 'home') : h.slice(0, i); const arg = i < 0 ? '' : h.slice(i + 1);
   if(view === 'category') view = 'list'; else if(view === 'dates') view = 'schedule';   // 旧画面のブックマーク
