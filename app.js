@@ -30,6 +30,7 @@ const IC = {
   note:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V20a.5.5 0 01-.5.5h-10.5a.5.5 0 01-.5-.5V4a.5.5 0 01.5-.5zM14 3.5V8h4M9 12.5h6M9 16h6"/></svg>',
   x:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4l14 16M19 4L5 20"/></svg>',
   prev:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+  bell:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20.5a2 2 0 004 0"/></svg>',
   next:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>'
 };
 
@@ -61,11 +62,15 @@ async function call(body){
   return r.json();
 }
 /* データ：一覧は軽い項目だけ（開くたびにRSSで公開判定）、詳細は開いた記事の本文と画像だけを読む */
-let LIST = null, MAGS = null;
+let LIST = null, MAGS = null, TASKS = [];
 async function load(){
   if(LIST) return;
-  if(PV){ MAGS = PV.magazines; LIST = PV.posts.map(({body_md, x_text, post_images, ...p}) => ({...p, thumb: (post_images || []).filter(i => i.kind === 'header').map(i => PV.images[i.storage_path])[0] || null})); return; }
-  const j = await call({op:'list'}); MAGS = j.magazines; LIST = j.posts;
+  if(PV){ MAGS = PV.magazines; TASKS = PV.tasks || []; LIST = PV.posts.map(({body_md, x_text, post_images, ...p}) => ({...p, thumb: (post_images || []).filter(i => i.kind === 'header').map(i => PV.images[i.storage_path])[0] || null})); return; }
+  const j = await call({op:'list'}); MAGS = j.magazines; LIST = j.posts; TASKS = j.tasks || [];
+}
+/* アイコンの件数バッジ＝未完了のやることの件数（ホーム画面に追加したアプリで有効） */
+function syncBadge(){
+  try { if(!navigator.setAppBadge) return; TASKS.length ? navigator.setAppBadge(TASKS.length) : navigator.clearAppBadge(); } catch(e){}
 }
 async function getPost(id){
   if(PV){ const p = PV.posts.find(x => x.id === id); return p && {...p, post_images:(p.post_images || []).map(i => ({...i, url: PV.images[i.storage_path]}))}; }
@@ -104,11 +109,103 @@ function homeView(){
         <b class="nt">${esc(nx.title)}</b>
         <span class="meta">${chip(nx)}${late ? '<span class="chip late">予定日超過</span>' : ''}</span></span>${IC.chev}</a>`
     : empty('公開予定の記事はありません');
-  $app.innerHTML = `<p class="hello">${esc(fmtLong.format(new Date()))}</p>
+  $app.innerHTML = `${todoPanel()}${pushBox()}<p class="hello">${esc(fmtLong.format(new Date()))}</p>
     <section class="panel hero"><h2 class="ph">${IC.cal}次の投稿</h2>${nextCard}</section>
     ${panel('今後の投稿 <small>予定・準備状況</small>', later.length ? rows(later) : empty('ほかの予定はありません'), open.length > 6 ? '<a class="more" href="#list-open">すべて見る' + IC.chev + '</a>' : '')}
     ${panel('最近の公開記事', recent.length ? rows(recent, {label:true, ext:true, noChip:true}) : empty('公開済みの記事はありません'), '<a class="more" href="#list-published">すべて見る' + IC.chev + '</a>')}`;
 }
+
+/* ---------- やること（投稿／判断／スクショ依頼／締切） ---------- */
+const KIND = {post:'投稿', decision:'判断', screenshot:'スクショ', deadline:'締切'};
+function dueLabel(t){
+  if(!t.due_at) return '';
+  const d = new Date(t.due_at), today = dayKey(new Date()) === dayKey(d);
+  return t.kind === 'post' ? (today ? '今日 ' + fmtTime.format(d) : mdt(t.due_at)) : (today ? '今日 ' + fmtTime.format(d) + 'まで' : md(t.due_at) + 'まで');
+}
+function taskItem(t){
+  const opts = Array.isArray(t.options) ? t.options.map(String) : [];
+  const late = t.due_at && ts(t.due_at) < Date.now() ? ' late' : '';
+  let act = '';
+  if(t.kind === 'post'){
+    act = `${t.post_id ? `<a class="btn" href="#post-${esc(t.post_id)}">${IC.note}投稿素材を開く</a>` : ''}<p class="hint">noteで公開すると、自動で消えます。</p>`;
+  } else if(opts.length){
+    act = `<input class="memo" type="text" maxlength="500" placeholder="一言メモ（任意）" aria-label="一言メモ">
+      <div class="opts">${opts.map(o => `<button type="button" class="${o === t.recommended || (!t.recommended && o === opts[0]) ? '' : 'ghost'}" data-ans="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
+  } else {
+    const lbl = t.kind === 'screenshot' ? '送った' : '確認した';
+    act = `${t.kind === 'screenshot' ? '<p class="hint">管理チャット（【分析】の会話）に送ってください。</p>' : ''}
+      <input class="memo" type="text" maxlength="500" placeholder="一言メモ（任意）" aria-label="一言メモ">
+      <div class="opts"><button type="button" data-ans="done">${IC.check}${lbl}</button></div>`;
+  }
+  return `<li class="tk" data-task="${esc(t.id)}">
+    <div class="tkh"><span class="kc ${esc(t.kind)}">${esc(KIND[t.kind] || '')}</span>${t.due_at ? `<span class="due${late}">${esc(dueLabel(t))}</span>` : ''}</div>
+    <b class="tkt">${esc(t.title)}</b>
+    ${t.detail ? `<p class="tkd">${esc(t.detail)}</p>` : ''}
+    ${t.recommended && opts.length ? `<p class="rec">おすすめ：<b>${esc(t.recommended)}</b></p>` : ''}
+    ${act}</li>`;
+}
+function todoPanel(){
+  return `<section class="panel todo" id="todo"><h2 class="ph">${IC.check}やること <b class="cnt">${TASKS.length}件</b></h2>
+    ${TASKS.length ? `<ul class="tasks">${TASKS.map(taskItem).join('')}</ul>` : '<p class="none">いまはありません</p>'}</section>`;
+}
+async function answerTask(btn){
+  const li = btn.closest('[data-task]'); if(!li) return;
+  const id = li.dataset.task, ans = btn.dataset.ans, memo = li.querySelector('.memo');
+  li.querySelectorAll('button,input').forEach(x => x.disabled = true);
+  try {
+    if(PV){ TASKS = TASKS.filter(t => t.id !== id); }
+    else { const r = await call({op:'answer', id, answer:ans, note: memo ? memo.value.trim() : ''}); TASKS = r.tasks || TASKS.filter(t => t.id !== id); if(r.ok === false) toast(r.error || '返事できませんでした', true); }
+    toast(ans === 'done' ? '完了にしました' : '「' + ans + '」と返事しました');
+    syncBadge();
+    const p = document.getElementById('todo'); if(p) p.outerHTML = todoPanel();
+  } catch(e){ li.querySelectorAll('button,input').forEach(x => x.disabled = false); toast('送れませんでした（' + e.message + '）', true); }
+}
+
+/* ---------- 通知（Web Push） ---------- */
+const PUSH_OK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const STANDALONE = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let SUBSCRIBED = false;
+function pushBox(){
+  if(IOS && !STANDALONE) return `<p class="pushbox">${IC.bell}通知とアイコンの件数を使うには、Safariの共有ボタン →「ホーム画面に追加」で追加し、そこから開いてください。</p>`;
+  if(!PUSH_OK) return '';
+  if(Notification.permission === 'denied') return `<p class="pushbox">${IC.bell}通知がオフになっています。設定アプリ →「通知」→「投稿キット」でオンにしてください。</p>`;
+  if(Notification.permission === 'granted' && SUBSCRIBED) return `<p class="pushbox on">${IC.bell}通知：オン<button type="button" class="mini" id="ptest">テスト通知</button></p>`;
+  return `<div class="pushbox"><button type="button" id="pon">${IC.bell}通知をオンにする</button></div>`;
+}
+const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+let SWREG = null;
+async function swReady(){
+  if(SWREG) return SWREG;
+  await navigator.serviceWorker.register('sw.js', {scope: './'});
+  SWREG = await navigator.serviceWorker.ready; return SWREG;
+}
+/* 「通知をオンにする」：許可はボタンを押したときにだけ求める（iOSの決まり） */
+async function enablePush(){
+  try {
+    const perm = await Notification.requestPermission();
+    if(perm !== 'granted'){ toast('通知が許可されませんでした', true); return refreshHome(); }
+    const reg = await swReady();
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey: b64u(C.vapidPublicKey)});
+    if(!PV) await call({op:'subscribe', sub: sub.toJSON()});
+    SUBSCRIBED = true; toast('通知をオンにしました'); syncBadge();
+  } catch(e){ toast('通知をオンにできませんでした（' + (e.name || e.message) + '）', true); }
+  refreshHome();
+}
+/* 起動時：許可済みなら購読を確かめて登録し直す（購読は端末側で変わることがある） */
+async function checkPush(){
+  if(!PUSH_OK) return;
+  try {
+    const reg = await swReady();
+    if(Notification.permission !== 'granted') return;
+    const sub = await reg.pushManager.getSubscription();
+    if(sub){ if(!PV) await call({op:'subscribe', sub: sub.toJSON()}); SUBSCRIBED = true; refreshHome(); }
+  } catch(e){}
+}
+async function testPush(){
+  try { if(!PV) await call({op:'testpush'}); toast('テスト通知を送りました。数秒で届きます'); } catch(e){ toast('送れませんでした（' + e.message + '）', true); }
+}
+function refreshHome(){ const v = location.hash.replace(/^#/, '').split('&')[0]; if(!v || v === 'home') homeView(); }
 
 /* ---------- スケジュール：月間カレンダー ---------- */
 function scheduleView(arg){
@@ -327,6 +424,9 @@ async function saveImage(){
   } catch(e){ toast('保存できませんでした。画像を長押しして保存してください', true); }
 }
 document.addEventListener('click', e => {
+  const an = e.target.closest('[data-ans]'); if(an){ answerTask(an); return; }
+  if(e.target.closest('#pon')){ enablePush(); return; }
+  if(e.target.closest('#ptest')){ testPush(); return; }
   const ym = e.target.closest('[data-ym]');
   if(ym){ location.replace('#schedule-' + ym.dataset.ym + keyTail()); return; }
   const tb = e.target.closest('[data-tab]');
@@ -361,16 +461,30 @@ async function route(){
   if(!isPost) DTAB = 'note';
   CUR = null; $toast.classList.remove('on');
   try {
-    await load();
+    await load(); syncBadge();
     if(isPost) await postView(arg);
     else { if(view === 'schedule') scheduleView(arg); else if(view === 'list') listView(arg); else homeView(); lastList = location.hash || '#home'; }
     window.scrollTo(0, 0);
   } catch(e){
     $app.innerHTML = e.nokey
-      ? `<section class="sec"><p class="err">${esc(e.message)}</p><p class="hint">ブックマークしたURL（またはカレンダーの予定のリンク）から開き直してください。</p></section>`
+      ? `<section class="sec"><p class="err">${esc(e.message)}</p><p class="hint">ブックマークしたURL（またはカレンダーの予定のリンク）から開き直すか、そのURLを下に貼り付けてください。</p>
+        <form class="keyform" id="keyform"><input type="url" id="keyurl" placeholder="https://ayame4506.github.io/note-post-kit/#…&k=…" aria-label="投稿キットのURL" autocomplete="off"><button type="submit">開く</button></form></section>`
       : `<section class="sec"><p class="err">読み込めませんでした</p><p class="hint">${esc(e.message)}。通信状態を確かめて、もう一度開いてください。</p><div class="row"><button type="button" onclick="location.reload()">再読み込み</button></div></section>`;
   }
 }
+document.addEventListener('submit', e => {
+  if(e.target.id !== 'keyform') return; e.preventDefault();
+  const m = document.getElementById('keyurl').value.match(/k=([A-Za-z0-9_-]{20,})/);
+  if(!m){ toast('URLに合言葉（k=…）が見つかりません', true); return; }
+  store.set('kit.key', m[1]); LIST = null; location.hash = '#home&k=' + m[1];
+});
 window.addEventListener('hashchange', () => { inApp = true; route(); });
+/* 通知を押して開いたとき（Service Worker から）は「やること」へ */
+if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => {
+  if(ev.data && ev.data.type === 'open'){ LIST = null; if(location.hash.split('&')[0] === (ev.data.hash || '#home')) route(); else location.hash = (ev.data.hash || '#home') + keyTail(); }
+});
+/* アプリに戻ってきたら、やることと件数を読み直す */
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible' && !PV && LIST && !document.body.classList.contains('detail')){ LIST = null; route(); } });
 route();
+checkPush();
 }

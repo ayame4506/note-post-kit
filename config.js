@@ -3,5 +3,7 @@ window.KIT_CONFIG = {
   supabaseUrl: "https://mnnlplytmakkvfjypkbl.supabase.co",
   publishableKey: "sb_publishable_CdOksQ8fteAzuqQUbR-a8g_B1BF1u4g",
   bucket: "post-images",
-  timeZone: "Asia/Tokyo"
+  timeZone: "Asia/Tokyo",
+  // Web Push の公開鍵（公開してよい鍵。秘密鍵は Supabase Vault にだけある）
+  vapidPublicKey: "BIXdXj-uF1Y3r-6b9wctTlkeBE7L8VqdXwvg7UsJ0SM2v4JYkIQ8sU6K3eeLTE_3EZT6JRCZtgb-TK9jImruLjY"
 };
