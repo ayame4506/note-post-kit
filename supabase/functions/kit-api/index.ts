@@ -46,7 +46,7 @@ async function syncPublished(): Promise<number> {
 }
 
 async function openTasks() {
-  return await sql`select id, kind, title, detail, options, recommended, due_at, source_ref, post_id from public.owner_tasks where status = 'open' order by due_at nulls last, created_at`;
+  return await sql`select id, kind, title, detail, copy_text, options, recommended, due_at, source_ref, post_id from public.owner_tasks where status = 'open' order by due_at nulls last, created_at`;
 }
 
 Deno.serve(async (req) => {

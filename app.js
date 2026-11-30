@@ -141,6 +141,7 @@ function taskItem(t){
     <div class="tkh"><span class="kc ${esc(t.kind)}">${esc(KIND[t.kind] || '')}</span>${t.due_at ? `<span class="due${late}">${esc(dueLabel(t))}</span>` : ''}</div>
     <b class="tkt">${esc(t.title)}</b>
     ${t.detail ? `<p class="tkd">${esc(t.detail)}</p>` : ''}
+    ${t.copy_text ? `<div class="cpy"><p>${esc(t.copy_text)}</p><button type="button" class="mini" data-copytask="${esc(t.id)}">${IC.copy}コピー</button></div>` : ''}
     ${t.recommended && opts.length ? `<p class="rec">おすすめ：<b>${esc(t.recommended)}</b></p>` : ''}
     ${act}</li>`;
 }
@@ -422,6 +423,7 @@ async function saveImage(){
 }
 document.addEventListener('click', e => {
   const an = e.target.closest('[data-ans]'); if(an){ answerTask(an); return; }
+  const ct = e.target.closest('[data-copytask]'); if(ct){ const t = TASKS.find(x => x.id === ct.dataset.copytask); if(t) copyText(t.copy_text, '文章'); return; }
   if(e.target.closest('#pon')){ enablePush(); return; }
   const ym = e.target.closest('[data-ym]');
   if(ym){ location.replace('#schedule-' + ym.dataset.ym + keyTail()); return; }
