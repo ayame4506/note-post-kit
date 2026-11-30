@@ -251,3 +251,16 @@ div.pushbox button{flex:1 1 auto;min-height:46px;background:var(--card);color:va
 .pusharea .pon{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--ac);flex:1}
 .pusharea .pon svg{width:18px;height:18px}
 .dhead .left{font-size:13px}
+
+/* 通知：未読・既読と返事の3ステップ */
+.nrows .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ng);margin-right:6px;vertical-align:middle}
+.nrows .r.seen .tt b{font-weight:600;color:var(--mute)}
+.reply .step{margin:14px 0 4px;font-size:13px;font-weight:800;color:var(--mute)}
+.reply .step:first-of-type{margin-top:4px}
+.reply .pick{flex-wrap:wrap}
+.reply .pick button{flex:1 1 40%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
+.reply .pick button small{font-size:10.5px;font-weight:700;opacity:.8}
+.reply textarea.memo{margin-top:0;resize:vertical;line-height:1.5}
+.reply .send{width:100%;min-height:50px;margin-top:2px}
+.reply .send:disabled{opacity:.45}
+.reply .hint{margin-top:8px;font-size:12px}

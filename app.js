@@ -70,9 +70,10 @@ async function load(){
   if(PV){ MAGS = PV.magazines; TASKS = PV.tasks || []; MORNING = PV.morning || null; LIST = PV.posts.map(({body_md, x_text, post_images, ...p}) => ({...p, thumb: (post_images || []).filter(i => i.kind === 'header').map(i => PV.images[i.storage_path])[0] || null})); return; }
   const j = await call({op:'list'}); MAGS = j.magazines; LIST = j.posts; TASKS = j.tasks || []; MORNING = j.morning || null;
 }
-/* アイコンの件数バッジ＝未完了のやることの件数（ホーム画面に追加したアプリで有効） */
+/* 🔔とアイコンの件数バッジ＝まだ開いていない通知の件数（開いたら減る。返事をするまでは一覧に残る） */
+const unread = () => TASKS.filter(t => !t.seen_at);
 function syncBadge(){
-  const n = TASKS.length, bc = document.getElementById('bellcount');
+  const n = unread().length, bc = document.getElementById('bellcount');
   if(bc){ bc.textContent = n > 99 ? '99+' : String(n); bc.hidden = n === 0; }
   try { if(!navigator.setAppBadge) return; n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } catch(e){}
 }
@@ -143,9 +144,10 @@ function notifyView(){
   const ts2 = t => limitOf(t) ? ts(limitOf(t)) : 9e15;
   const list = TASKS.filter(t => f === 'all' || catOf(t) === f).sort((a, b) => ts2(a) - ts2(b) || ts(a.created_at) - ts(b.created_at));
   const seg = [['all','すべて'], ...CATS].map(([k, l]) => `<button type="button" class="${f === k ? 'on' : ''}" data-ncat="${k}">${l}<b>${cnt(k)}</b></button>`).join('');
-  $app.innerHTML = `<h1 class="pt">${IC.bell}通知 <small>${TASKS.length}件</small></h1>
+  const nu = unread().length;
+  $app.innerHTML = `<h1 class="pt">${IC.bell}通知 <small>${nu ? '未読' + nu + '件／' : ''}返事待ち${TASKS.length}件</small></h1>
     <div class="cats2" role="tablist" aria-label="カテゴリ">${seg}</div>
-    ${list.length ? `<section class="panel"><ul class="rows nrows">${list.map(t => `<li class="r"><a class="rl" href="#notify-${esc(t.id)}"><span class="tt"><span class="meta"><span class="kc ${esc(catOf(t))}">${esc(catName(t))}</span>${limitOf(t) ? `<span class="left${leftCls(limitOf(t))}">${esc(leftLabel(limitOf(t)))}</span>` : ''}</span><b>${esc(t.title)}</b></span>${IC.chev}</a></li>`).join('')}</ul></section>`
+    ${list.length ? `<section class="panel"><ul class="rows nrows">${list.map(t => `<li class="r${t.seen_at ? ' seen' : ' new'}"><a class="rl" href="#notify-${esc(t.id)}"><span class="tt"><span class="meta">${t.seen_at ? '' : '<i class="dot" aria-label="未読"></i>'}<span class="kc ${esc(catOf(t))}">${esc(catName(t))}</span>${limitOf(t) ? `<span class="left${leftCls(limitOf(t))}">${esc(leftLabel(limitOf(t)))}</span>` : ''}</span><b>${esc(t.title)}</b></span>${IC.chev}</a></li>`).join('')}</ul></section>`
       : empty(f === 'all' ? 'いまはありません' : 'このカテゴリはありません')}
     ${pushArea()}`;
 }
@@ -161,11 +163,12 @@ function notifyDetail(id){
   else if(k === 'deadline' && t.deadline_at) dates += `<p class="when">${IC.check}締切まで<span class="left${leftCls(t.deadline_at)}">${esc(leftLabel(t.deadline_at))}</span></p>`;
   const text = [t.detail, t.body].filter(Boolean).join('\n\n');
   const links = Array.isArray(t.links) ? t.links.filter(l => l && /^https?:\/\//.test(l.url)) : [];
-  let act;
-  if(opts || k === 'decision' || k === 'deadline'){
-    const o = opts || ['OK', '見送り'];
-    act = `<div class="opts">${o.map(x => `<button type="button" class="${x === t.recommended || (!t.recommended && x === o[0]) ? '' : 'ghost'}" data-ans="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
-  } else act = `<div class="opts"><button type="button" data-ans="done">${IC.check}${k === 'notice' ? '読んだ' : 'やった'}</button></div>`;
+  // 返事：①選ぶ（任意）→②コメント（任意）→③送る。選ばずにコメントだけ送ることもできる
+  const choose = opts || (k === 'decision' || k === 'deadline' ? ['OK', '見送り'] : null);
+  const one = choose ? null : (k === 'notice' ? '読んだ' : 'やった');
+  const act = choose
+    ? `<p class="step">① 選ぶ</p><div class="opts pick" role="radiogroup">${choose.map(x => `<button type="button" class="ghost" role="radio" aria-checked="false" data-pick="${esc(x)}">${esc(x)}${x === t.recommended ? '<small>おすすめ</small>' : ''}</button>`).join('')}</div>`
+    : `<p class="step">① 確認</p><div class="opts pick" role="radiogroup"><button type="button" class="ghost" role="radio" aria-checked="false" data-pick="done">${IC.check}${one}</button></div>`;
   $abr.innerHTML = `<span class="kc ${esc(k)}">${esc(catName(t))}</span>`;
   $app.innerHTML = `<section class="dhead"><h1>${esc(t.title)}</h1>${dates}</section>
     <div data-task="${esc(t.id)}">
@@ -173,21 +176,49 @@ function notifyDetail(id){
     ${t.copy_text ? `<section class="sec"><div class="sh"><h2>コピーして使う</h2><button type="button" class="mini" data-copytask="${esc(t.id)}">${IC.copy}コピー</button></div><p class="box ntext">${esc(t.copy_text)}</p></section>` : ''}
     ${links.length ? `<section class="sec"><div class="sh"><h2>関連リンク</h2></div><ul class="links">${links.map(l => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${IC.ext}<span>${esc(l.title || l.url)}</span></a></li>`).join('')}</ul></section>` : ''}
     ${t.recommended ? `<section class="sec rec2"><div class="sh"><h2>おすすめ：${esc(t.recommended)}</h2></div>${t.reason ? `<p class="ntext">${esc(t.reason)}</p>` : ''}</section>` : ''}
-    <section class="sec"><div class="sh"><h2>返事</h2></div>
-      <input class="memo" type="text" maxlength="500" placeholder="一言メモ（任意）" aria-label="一言メモ">
-      ${act}</section></div>`;
+    <section class="sec reply"><div class="sh"><h2>返事</h2></div>
+      ${act}
+      <p class="step">② コメント（任意）</p>
+      <textarea class="memo" rows="2" maxlength="500" placeholder="理由・条件・質問など" aria-label="コメント"></textarea>
+      <p class="step">③ 送る</p>
+      <button type="button" class="send" data-send disabled>選ぶか、コメントを書いてください</button>
+      <p class="hint">コメントだけ送ると「まだ決めない」扱いになり、AI編集部が読んで対応します（必要ならもう一度確認が届きます）。</p></section></div>`;
+  markSeen(t);
+}
+/* 開いたら「見た」にする（バッジから外す。一覧には返事をするまで残る） */
+async function markSeen(t){
+  if(t.seen_at) return;
+  t.seen_at = new Date().toISOString(); syncBadge();
+  if(PV) return;
+  try { const r = await call({op:'seen', id:t.id}); if(r.tasks) TASKS = r.tasks; syncBadge(); } catch(e){}
+}
+/* 送るボタンの表示を、選んだものとコメントに合わせて変える */
+function sendState(box){
+  const sel = box.querySelector('[data-pick][aria-checked="true"]'), memo = box.querySelector('.memo').value.trim(), b = box.querySelector('[data-send]');
+  const lbl = sel ? (sel.dataset.pick === 'done' ? sel.textContent.trim() : sel.dataset.pick) : '';
+  b.disabled = !sel && !memo;
+  b.dataset.ans = sel ? sel.dataset.pick : (memo ? 'コメントのみ' : '');
+  b.textContent = sel ? (memo ? `「${lbl}」とコメントを送る` : `「${lbl}」で送る`) : (memo ? 'コメントだけ送る（まだ決めない）' : '選ぶか、コメントを書いてください');
+  b.classList.toggle('ghost', !sel && !!memo);
+}
+function pick(btn){
+  const box = btn.closest('[data-task]'), on = btn.getAttribute('aria-checked') !== 'true';
+  box.querySelectorAll('[data-pick]').forEach(x => { x.setAttribute('aria-checked', 'false'); x.classList.add('ghost'); });
+  if(on){ btn.setAttribute('aria-checked', 'true'); btn.classList.remove('ghost'); }
+  sendState(box);
 }
 async function answerTask(btn){
   const box = btn.closest('[data-task]'); if(!box) return;
-  const id = box.dataset.task, ans = btn.dataset.ans, memo = box.querySelector('.memo');
-  box.querySelectorAll('button,input').forEach(x => x.disabled = true);
+  const id = box.dataset.task, ans = btn.dataset.ans, memo = box.querySelector('.memo'), note = memo ? memo.value.trim() : '';
+  if(!ans) return;
+  box.querySelectorAll('button,textarea').forEach(x => x.disabled = true);
   try {
     if(PV){ TASKS = TASKS.filter(t => t.id !== id); }
-    else { const r = await call({op:'answer', id, answer:ans, note: memo ? memo.value.trim() : ''}); TASKS = r.tasks || TASKS.filter(t => t.id !== id); if(r.ok === false) toast(r.error || '返事できませんでした', true); }
-    toast(ans === 'done' ? '完了にしました' : '「' + ans + '」と返事しました');
+    else { const r = await call({op:'answer', id, answer:ans, note}); TASKS = r.tasks || TASKS.filter(t => t.id !== id); if(r.ok === false) toast(r.error || '返事できませんでした', true); }
+    toast(ans === 'コメントのみ' ? 'コメントを送りました' : ans === 'done' ? '完了にしました' : '「' + ans + '」と返事しました' + (note ? '（コメント付き）' : ''));
     syncBadge();
     location.replace('#notify' + keyTail());
-  } catch(e){ box.querySelectorAll('button,input').forEach(x => x.disabled = false); toast('送れませんでした（' + e.message + '）', true); }
+  } catch(e){ box.querySelectorAll('button,textarea').forEach(x => x.disabled = false); sendState(box); toast('送れませんでした（' + e.message + '）', true); }
 }
 
 /* ---------- 通知（Web Push） ---------- */
@@ -456,7 +487,8 @@ async function saveImage(){
   } catch(e){ toast('保存できませんでした。画像を長押しして保存してください', true); }
 }
 document.addEventListener('click', e => {
-  const an = e.target.closest('[data-ans]'); if(an){ answerTask(an); return; }
+  const pk = e.target.closest('[data-pick]'); if(pk){ pick(pk); return; }
+  const an = e.target.closest('[data-send]'); if(an){ answerTask(an); return; }
   const ct = e.target.closest('[data-copytask]'); if(ct){ const t = TASKS.find(x => x.id === ct.dataset.copytask); if(t) copyText(t.copy_text, '文章'); return; }
   if(e.target.closest('#pon')){ enablePush(); return; }
   if(e.target.closest('#ptest')){ testPush(); return; }
@@ -515,6 +547,7 @@ async function route(){
       : `<section class="sec"><p class="err">読み込めませんでした</p><p class="hint">${esc(e.message)}。通信状態を確かめて、もう一度開いてください。</p><div class="row"><button type="button" onclick="location.reload()">再読み込み</button></div></section>`;
   }
 }
+document.addEventListener('input', e => { if(e.target.classList.contains('memo')){ const box = e.target.closest('[data-task]'); if(box) sendState(box); } });
 document.addEventListener('submit', e => {
   if(e.target.id !== 'keyform') return; e.preventDefault();
   const m = document.getElementById('keyurl').value.match(/k=([A-Za-z0-9_-]{20,})/);

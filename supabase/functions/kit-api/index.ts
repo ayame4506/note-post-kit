@@ -46,7 +46,7 @@ async function syncPublished(): Promise<number> {
 }
 
 async function openTasks() {
-  return await sql`select id, kind, title, detail, body, copy_text, links, options, recommended, reason, due_at, deadline_at, source_ref, post_id, created_at from public.owner_tasks where status = 'open' and kind <> 'post' order by coalesce(due_at, deadline_at) nulls last, created_at`;
+  return await sql`select id, kind, title, detail, body, copy_text, links, options, recommended, reason, due_at, deadline_at, source_ref, post_id, created_at, seen_at from public.owner_tasks where status = 'open' and kind <> 'post' order by coalesce(due_at, deadline_at) nulls last, created_at`;
 }
 
 Deno.serve(async (req) => {
@@ -96,11 +96,18 @@ Deno.serve(async (req) => {
   if (body.op === "answer" && typeof body.id === "string" && /^[0-9a-f-]{36}$/.test(body.id)) {
     const rows = await sql`select id, kind, options from public.owner_tasks where id = ${body.id} and status = 'open'`;
     if (!rows.length) return json(req, { ok: false, error: "終わっているか、見つかりません", tasks: await openTasks() });
-    const opts: string[] = Array.isArray(rows[0].options) ? rows[0].options.map(String) : [];
+    let opts: string[] = Array.isArray(rows[0].options) ? rows[0].options.map(String) : [];
+    if (!opts.length && (rows[0].kind === "decision" || rows[0].kind === "deadline")) opts = ["OK", "見送り"];
     const ans = typeof body.answer === "string" ? body.answer.slice(0, 40) : "";
-    if (!(ans === "done" || opts.includes(ans))) return json(req, { error: "bad answer" }, 400);
-    const note = typeof body.note === "string" ? body.note.slice(0, 500) : null;
+    const note = typeof body.note === "string" ? body.note.trim().slice(0, 500) : "";
+    // 「コメントのみ」＝選ばずにコメントだけ返す（定期実行が読んで対応し、必要なら判断を出し直す）
+    if (!(ans === "done" || opts.includes(ans) || (ans === "コメントのみ" && note))) return json(req, { error: "bad answer" }, 400);
     await sql`update public.owner_tasks set status = 'done', answer = ${ans}, answer_note = ${note || null}, answered_at = now() where id = ${body.id} and status = 'open'`;
+    return json(req, { ok: true, tasks: await openTasks() });
+  }
+  // 開いた＝見た（件数バッジから外す。返事をするまでは一覧に残る）
+  if (body.op === "seen" && typeof body.id === "string" && /^[0-9a-f-]{36}$/.test(body.id)) {
+    await sql`update public.owner_tasks set seen_at = now() where id = ${body.id} and status = 'open' and seen_at is null`;
     return json(req, { ok: true, tasks: await openTasks() });
   }
   // 通知の登録・解除（ブラウザの PushSubscription をそのまま受け取る）
