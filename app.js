@@ -152,7 +152,7 @@ function notifyView(){
     return `<section class="panel ngroup"><h2 class="ph">${title} <small>${ts_.length}件${note ? '・' + note : ''}</small></h2>${parts}</section>`;
   };
   const un = TASKS.filter(t => !t.seen_at), wait = TASKS.filter(t => t.seen_at);
-  $app.innerHTML = `<h1 class="pt">${IC.bell}通知 <small>${un.length ? '未読' + un.length + '件／' : ''}返事待ち${TASKS.length}件</small></h1>
+  $app.innerHTML = `<div class="ptrow"><h1 class="pt">${IC.bell}通知 <small>${un.length ? '未読' + un.length + '件／' : ''}返事待ち${TASKS.length}件</small></h1>${pushSwitch()}</div>
     ${TASKS.length ? group('未読', un, '') + group('返事待ち', wait, '開いたけれど、まだ返事していないもの') : empty('いまはありません')}
     ${pushArea()}`;
 }
@@ -237,9 +237,23 @@ function pushArea(){
   else if(!PUSH_OK) inner = `<p class="hint">このブラウザでは通知を使えません。</p>`;
   else if(Notification.permission === 'denied') inner = `<p class="hint">通知がオフになっています。設定アプリ →「通知」→「編集デスク」でオンにしてください。</p>`;
   else if(Notification.permission === 'granted' && SUBSCRIBED) inner = `<div class="row"><span class="pon">${IC.check}通知：オン</span><button type="button" class="ghost" id="ptest">テスト通知</button></div>`;
-  else inner = `<div class="row"><button type="button" id="pon">${IC.bell}通知をオンにする</button></div>`;
+  else inner = `<p class="hint">いまは通知がオフです。右上のスイッチでオンにできます。</p>`;
   return `<section class="sec pusharea"><div class="sh"><h2>スマホへの通知</h2></div>${inner}
     <p class="hint">届くのは朝8:00（朝の記事とやることの件数）と、投稿の推奨時刻だけ。締切の3日前と異常のときは例外ですぐ届きます。23:00〜7:00は鳴りません。</p></section>`;
+}
+/* 通知ページ右上のオン／オフのスイッチ（使えない環境では押せない。理由は下の「スマホへの通知」に出る） */
+function pushSwitch(){
+  const usable = PUSH_OK && !(IOS && !STANDALONE) && Notification.permission !== 'denied';
+  const on = usable && Notification.permission === 'granted' && SUBSCRIBED;
+  return `<button type="button" class="pswitch${on ? ' on' : ''}" id="pswitch" role="switch" aria-checked="${on}" ${usable ? '' : 'disabled'}><span class="knob"></span><span class="pl">通知${on ? 'オン' : 'オフ'}</span></button>`;
+}
+async function disablePush(){
+  try {
+    const reg = await swReady(), sub = await reg.pushManager.getSubscription();
+    if(sub){ if(!PV) await call({op:'unsubscribe', endpoint: sub.endpoint}); await sub.unsubscribe(); }
+    SUBSCRIBED = false; toast('通知をオフにしました');
+  } catch(e){ toast('通知をオフにできませんでした（' + (e.name || e.message) + '）', true); }
+  refreshHome();
 }
 async function testPush(){
   try { if(!PV) await call({op:'testpush'}); toast('テスト通知を送りました。数秒で届きます'); } catch(e){ toast('送れませんでした（' + e.message + '）', true); }
@@ -496,6 +510,7 @@ document.addEventListener('click', e => {
   const an = e.target.closest('[data-send]'); if(an){ answerTask(an); return; }
   const ct = e.target.closest('[data-copytask]'); if(ct){ const t = TASKS.find(x => x.id === ct.dataset.copytask); if(t) copyText(t.copy_text, '文章'); return; }
   if(e.target.closest('#pon')){ enablePush(); return; }
+  const sw = e.target.closest('#pswitch'); if(sw){ sw.disabled = true; (sw.getAttribute('aria-checked') === 'true' ? disablePush : enablePush)(); return; }
   if(e.target.closest('#ptest')){ testPush(); return; }
   const ym = e.target.closest('[data-ym]');
   if(ym){ location.replace('#schedule-' + ym.dataset.ym + keyTail()); return; }
