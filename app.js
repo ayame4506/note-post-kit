@@ -1,25 +1,51 @@
 {
-/* 投稿キット：予定・カテゴリ別・日付別の3画面＋投稿詳細。
-   データは KIT_PREVIEW（プレビュー）か、Edge Function「kit-api」（鍵付きURL）から読む */
+/* 投稿キット：ホーム／スケジュール／記事一覧の3画面＋記事詳細（note・Xのタブ）。
+   データは KIT_PREVIEW（プレビュー）か、Edge Function「kit-api」（鍵付きURL）から読む。
+   公開予定は scheduled_at、実際の公開日時は published_at（RSSで判定）で、別々に扱う */
 const C = window.KIT_CONFIG;
 const PV = window.KIT_PREVIEW || null;
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $bar = document.getElementById('bar');
 const $back = document.getElementById('back');
+const $brand = document.getElementById('brand');
+const $abr = document.getElementById('abr');
 const $toast = document.getElementById('toast');
-const STATUS = {draft:'作成中', ready:'準備完了', published:'公開済'};
+const STATUS = {draft:'作成中', ready:'準備完了', published:'公開済み'};
+const SHORT = {java:'Java', it_ai:'考察', ai_editorial:'AI', none:'他'};
+const NOTE_NEW = 'https://note.com/notes/new';
+const URL_MARK = '（noteのURL）';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = {get(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch(e){ return d; } },
                set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }};
 let tid;
 function toast(msg, ng){ $toast.textContent = msg; $toast.classList.toggle('ng', !!ng); $toast.classList.add('on'); clearTimeout(tid); tid = setTimeout(() => $toast.classList.remove('on'), ng ? 4200 : 1800); }
+const IC = {
+  chev:'<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+  ext:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg>',
+  cal:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg>',
+  copy:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3"/></svg>',
+  dl:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>',
+  check:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  note:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V20a.5.5 0 01-.5.5h-10.5a.5.5 0 01-.5-.5V4a.5.5 0 01.5-.5zM14 3.5V8h4M9 12.5h6M9 16h6"/></svg>',
+  x:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4l14 16M19 4L5 20"/></svg>',
+  prev:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+  next:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>'
+};
 
 /* ---------- 日付（日本時間） ---------- */
-const fmtDay = new Intl.DateTimeFormat('ja-JP', {timeZone:C.timeZone, month:'numeric', day:'numeric', weekday:'short'});
-const fmtTime = new Intl.DateTimeFormat('ja-JP', {timeZone:C.timeZone, hour:'2-digit', minute:'2-digit'});
-const dayKey = d => new Intl.DateTimeFormat('sv-SE', {timeZone:C.timeZone}).format(d);
-const t = p => p.scheduled_at ? new Date(p.scheduled_at).getTime() : 0;
+const TZ = C.timeZone;
+const fmtMD = new Intl.DateTimeFormat('ja-JP', {timeZone:TZ, month:'numeric', day:'numeric'});
+const fmtWd = new Intl.DateTimeFormat('ja-JP', {timeZone:TZ, weekday:'short'});
+const fmtTime = new Intl.DateTimeFormat('ja-JP', {timeZone:TZ, hour:'2-digit', minute:'2-digit'});
+const fmtLong = new Intl.DateTimeFormat('ja-JP', {timeZone:TZ, month:'long', day:'numeric', weekday:'short'});
+const dayKey = d => new Intl.DateTimeFormat('sv-SE', {timeZone:TZ}).format(d);   // YYYY-MM-DD
+const md = v => { const d = new Date(v); return fmtMD.format(d) + '（' + fmtWd.format(d) + '）'; };
+const mdt = v => md(v) + ' ' + fmtTime.format(new Date(v));
+const ts = v => v ? new Date(v).getTime() : 0;
+const isPub = p => p.status === 'published';
+const when = p => isPub(p) ? (p.published_at || p.scheduled_at) : p.scheduled_at;   // カレンダー・並び順に使う日時
+const todayStart = () => new Date(dayKey(new Date()) + 'T00:00:00+09:00').getTime();
 
 /* ---------- 鍵（URLの # の後ろに付く合言葉。サーバーの記録には残らない） ---------- */
 function takeKey(){
@@ -34,102 +60,188 @@ async function call(body){
   if(!r.ok) throw new Error('サーバーの応答：HTTP ' + r.status);
   return r.json();
 }
-/* データ：一覧は軽い項目だけ、詳細は開いた記事の本文と画像だけを読む */
+/* データ：一覧は軽い項目だけ（開くたびにRSSで公開判定）、詳細は開いた記事の本文と画像だけを読む */
 let LIST = null, MAGS = null;
 async function load(){
   if(LIST) return;
-  if(PV){ MAGS = PV.magazines; LIST = PV.posts.map(({body_md, x_text, post_images, ...p}) => p); return; }
+  if(PV){ MAGS = PV.magazines; LIST = PV.posts.map(({body_md, x_text, post_images, ...p}) => ({...p, thumb: (post_images || []).filter(i => i.kind === 'header').map(i => PV.images[i.storage_path])[0] || null})); return; }
   const j = await call({op:'list'}); MAGS = j.magazines; LIST = j.posts;
 }
 async function getPost(id){
   if(PV){ const p = PV.posts.find(x => x.id === id); return p && {...p, post_images:(p.post_images || []).map(i => ({...i, url: PV.images[i.storage_path]}))}; }
   return (await call({op:'post', id})).post;
 }
-const magName = id => (MAGS || []).find(m => m.id === id)?.name || '';
-const showPub = () => store.get('kit.showPublished', false);
+const mag = id => (MAGS || []).find(m => m.id === id);
+const magName = id => mag(id)?.name || '';
 
-/* ---------- 一覧の部品 ---------- */
-function card(p, opt = {}){
-  return `<li><a class="card ${opt.big ? 'big' : ''}" href="#post-${esc(p.id)}">
-    <div class="meta"><span class="time">${esc(opt.timeOnly ? fmtTime.format(new Date(p.scheduled_at)) : (p.scheduled_at ? fmtDay.format(new Date(p.scheduled_at)) + ' ' + fmtTime.format(new Date(p.scheduled_at)) : '日時未定'))}</span>
-    <span class="chip ${esc(p.status)}">${esc(STATUS[p.status] || '')}</span>${opt.noMag ? '' : `<span class="mag">${esc(magName(p.magazine_id))}</span>`}</div>
-    <div class="t">${esc(p.title)}</div></a></li>`;
-}
-const list = (ps, opt) => `<ul class="list">${ps.map(p => card(p, opt)).join('')}</ul>`;
+/* ---------- 共通の部品 ---------- */
+const chip = p => `<span class="chip ${esc(p.status)}">${esc(STATUS[p.status] || '')}</span>`;
 const empty = msg => `<p class="empty">${esc(msg)}</p>`;
-function pubToggle(){
-  return `<label class="toggle"><input type="checkbox" id="pub" ${showPub() ? 'checked' : ''}><span>公開済みも表示</span></label>`;
+/* 1行：日付｜タイトル（下に状態）＞。公開済みは公開日、それ以外は公開予定日 */
+function row(p, opt = {}){
+  const d = when(p);
+  const dl = d ? md(d) : '日時未定';
+  const sub = opt.series ? `<span class="ser">${esc(p.series || magName(p.magazine_id))}</span>` : '';
+  const late = !isPub(p) && p.scheduled_at && ts(p.scheduled_at) < todayStart() ? '<span class="chip late">予定日超過</span>' : '';
+  const lbl = opt.label ? `<span class="dk">${isPub(p) ? '公開' : '予定'}</span>` : '';
+  const ext = opt.ext && p.published_url ? `<a class="ext" href="${esc(p.published_url)}" target="_blank" rel="noopener" aria-label="noteで開く">${IC.ext}</a>` : '';
+  return `<li class="r"><a class="rl" href="#post-${esc(p.id)}"><span class="d">${lbl}${esc(dl)}</span><span class="tt"><b>${esc(p.title)}</b><span class="meta">${opt.noChip ? '' : chip(p)}${late}${sub}</span></span>${ext ? '' : IC.chev}</a>${ext}</li>`;
 }
-function bindToggle(){ const c = document.getElementById('pub'); if(c) c.onchange = () => { store.set('kit.showPublished', c.checked); route(); }; }
-const visible = ps => ps.filter(p => showPub() || p.status !== 'published');
+const rows = (ps, opt) => `<ul class="rows">${ps.map(p => row(p, opt)).join('')}</ul>`;
+const panel = (title, body, extra = '') => `<section class="panel"><h2 class="ph">${title}</h2>${body}${extra}</section>`;
+const unpub = () => LIST.filter(p => !isPub(p) && p.scheduled_at).sort((a, b) => ts(a.scheduled_at) - ts(b.scheduled_at));
+const pubs = () => LIST.filter(isPub).sort((a, b) => ts(b.published_at || b.scheduled_at) - ts(a.published_at || a.scheduled_at));
 
-/* ---------- 画面 ---------- */
+/* ---------- ホーム：次の投稿・今後の予定・最近の公開 ---------- */
 function homeView(){
-  const tk = dayKey(new Date()), now = Date.now();
-  const open = LIST.filter(p => p.status !== 'published' && p.scheduled_at);
-  const today = open.filter(p => dayKey(new Date(p.scheduled_at)) === tk).sort((a, b) => t(a) - t(b));
-  const later = open.filter(p => t(p) > now && dayKey(new Date(p.scheduled_at)) !== tk).sort((a, b) => t(a) - t(b));
-  $app.innerHTML = `<section class="block today"><h1>今日の投稿 <small>${esc(fmtDay.format(new Date()))}</small></h1>
-      ${today.length ? list(today, {big:true, timeOnly:true}) : empty('今日の投稿はありません')}</section>
-    <section class="block"><h2>これからの投稿 <small>${later.length}件</small></h2>${later.length ? list(later) : empty('予定はありません')}</section>`;
+  const open = unpub();
+  const nx = open[0], later = open.slice(1, 6), recent = pubs().slice(0, 3);
+  const late = nx && ts(nx.scheduled_at) < todayStart();
+  const isToday = nx && dayKey(new Date(nx.scheduled_at)) === dayKey(new Date());
+  const nextCard = nx ? `<a class="next" href="#post-${esc(nx.id)}">
+      <span class="thumb">${nx.thumb ? `<img src="${esc(nx.thumb)}" alt="" loading="lazy">` : `<span>${esc(SHORT[nx.magazine_id] || '')}</span>`}</span>
+      <span class="nb"><span class="nd">${IC.cal}${isToday ? '<em>今日</em>' : ''}<b>${esc(mdt(nx.scheduled_at))}</b></span>
+        <b class="nt">${esc(nx.title)}</b>
+        <span class="meta">${chip(nx)}${late ? '<span class="chip late">予定日超過</span>' : ''}</span></span>${IC.chev}</a>`
+    : empty('公開予定の記事はありません');
+  $app.innerHTML = `<p class="hello">${esc(fmtLong.format(new Date()))}</p>
+    <section class="panel hero"><h2 class="ph">${IC.cal}次の投稿</h2>${nextCard}</section>
+    ${panel('今後の投稿 <small>予定・準備状況</small>', later.length ? rows(later) : empty('ほかの予定はありません'), open.length > 6 ? '<a class="more" href="#list-open">すべて見る' + IC.chev + '</a>' : '')}
+    ${panel('最近の公開記事', recent.length ? rows(recent, {label:true, ext:true, noChip:true}) : empty('公開済みの記事はありません'), '<a class="more" href="#list-published">すべて見る' + IC.chev + '</a>')}`;
 }
-function categoryView(id){
-  id = id || store.get('kit.cat', MAGS[0]?.id); store.set('kit.cat', id);
-  const count = mid => visible(LIST.filter(p => p.magazine_id === mid)).length;
-  const ps = visible(LIST.filter(p => p.magazine_id === id)).sort((a, b) => t(b) - t(a));
-  const m = MAGS.find(x => x.id === id);
-  $app.innerHTML = `<div class="cats" role="tablist">${MAGS.map(x => `<a role="tab" aria-selected="${x.id === id}" href="#category-${esc(x.id)}" class="${x.id === id ? 'on' : ''}" style="--c:${esc(x.color)}"><span>${esc(x.name)}</span><b>${count(x.id)}件</b></a>`).join('')}</div>
-    <section class="block"><div class="head"><h1 style="--c:${esc(m?.color)}" class="cat">${esc(m?.name)}</h1>${pubToggle()}</div>
-    ${ps.length ? list(ps, {noMag:true}) : empty('記事はありません')}</section>`;
-  bindToggle();
+
+/* ---------- スケジュール：月間カレンダー ---------- */
+function scheduleView(arg){
+  const now = dayKey(new Date());
+  const ym = /^\d{4}-\d{2}$/.test(arg) ? arg : now.slice(0, 7);
+  const [y, m] = ym.split('-').map(Number);
+  const shift = n => { const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
+  const inMonth = LIST.filter(p => when(p) && dayKey(new Date(when(p))).slice(0, 7) === ym).sort((a, b) => ts(when(a)) - ts(when(b)));
+  const byDay = {};
+  for(const p of inMonth){ const k = dayKey(new Date(when(p))); (byDay[k] = byDay[k] || []).push(p); }
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;   // 月曜はじまり
+  let cells = '';
+  for(let i = 0; i < lead; i++) cells += '<div class="c out"></div>';
+  for(let d = 1; d <= days; d++){
+    const k = ym + '-' + String(d).padStart(2, '0'), w = (lead + d - 1) % 7;
+    const ps = byDay[k] || [];
+    cells += `<div class="c ${w === 5 ? 'sat' : w === 6 ? 'sun' : ''} ${k === now ? 'today' : ''}"><span class="n">${d}</span>${ps.map(p => `<a class="ev ${isPub(p) ? 'pub' : p.status}" href="#post-${esc(p.id)}" title="${esc(p.title)}">${esc(SHORT[p.magazine_id] || '記事')}</a>`).join('')}</div>`;
+  }
+  const tail = (7 - (lead + days) % 7) % 7;
+  for(let i = 0; i < tail; i++) cells += '<div class="c out"></div>';
+  $app.innerHTML = `<h1 class="pt">${IC.cal}投稿スケジュール</h1>
+    <section class="panel cal">
+      <div class="mnav"><button type="button" class="ib" data-ym="${shift(-1)}" aria-label="前の月">${IC.prev}</button><b>${y}年${m}月</b><button type="button" class="ib" data-ym="${shift(1)}" aria-label="次の月">${IC.next}</button></div>
+      <div class="grid wk">${['月','火','水','木','金','土','日'].map((s, i) => `<span class="${i === 5 ? 'sat' : i === 6 ? 'sun' : ''}">${s}</span>`).join('')}</div>
+      <div class="grid days">${cells}</div>
+      <p class="legend"><span><i class="ready"></i>公開予定（準備完了）</span><span><i class="draft"></i>作成中</span><span><i class="pub"></i>公開済み</span></p>
+    </section>
+    ${panel(`${m}月の投稿 <small>${inMonth.length}件</small>`, inMonth.length ? rows(inMonth, {label:true}) : empty('この月の投稿はありません'))}
+    ${ym !== now.slice(0, 7) ? `<button type="button" class="ghost wide" data-ym="${now.slice(0, 7)}">今月に戻る</button>` : ''}`;
 }
-function datesView(){
-  const tk = dayKey(new Date()), st = new Date(tk + 'T00:00:00+09:00').getTime();
-  const ps = visible(LIST.filter(p => p.scheduled_at));
-  const up = ps.filter(p => t(p) >= st).sort((a, b) => t(a) - t(b));      // 今日から近い順
-  const past = ps.filter(p => t(p) < st).sort((a, b) => t(b) - t(a));     // 過去は新しい順
-  const group = arr => { let html = '', k = null;
-    for(const p of arr){ const d = dayKey(new Date(p.scheduled_at));
-      if(d !== k){ html += (k ? '</ul>' : '') + `<h2 class="day ${d === tk ? 'is-today' : ''}">${esc(fmtDay.format(new Date(p.scheduled_at)))}${d === tk ? '<em>今日</em>' : ''}</h2><ul class="list">`; k = d; }
-      html += card(p, {timeOnly:true}); }
-    return html ? html + '</ul>' : ''; };
-  $app.innerHTML = `<section class="block"><div class="head"><h1>日付別</h1>${pubToggle()}</div>
-    ${up.length ? group(up) : empty('これからの記事はありません')}
-    ${past.length ? `<h2 class="pasthead">過去の記事</h2>${group(past)}` : ''}</section>`;
-  bindToggle();
+
+/* ---------- 記事一覧：全記事・絞り込み ---------- */
+function listView(arg){
+  const f = store.get('kit.filter', {st:'all', ser:''});
+  if(arg === 'open' || arg === 'published'){ f.st = arg; store.set('kit.filter', f); }
+  const series = [];
+  for(const m of MAGS){ const s = [...new Set(LIST.filter(p => p.magazine_id === m.id).map(p => p.series).filter(Boolean))]; if(s.length) series.push({m, s}); }
+  let ps = LIST.slice();
+  if(f.st === 'open') ps = ps.filter(p => !isPub(p)); else if(f.st === 'published') ps = ps.filter(isPub);
+  if(f.ser.startsWith('m:')) ps = ps.filter(p => p.magazine_id === f.ser.slice(2)); else if(f.ser) ps = ps.filter(p => p.series === f.ser);
+  const open = ps.filter(p => !isPub(p)).sort((a, b) => (ts(a.scheduled_at) || 9e15) - (ts(b.scheduled_at) || 9e15));
+  const done = ps.filter(isPub).sort((a, b) => ts(b.published_at || b.scheduled_at) - ts(a.published_at || a.scheduled_at));
+  const seg = [['all','すべて'],['open','未公開'],['published','公開済み']].map(([k, l]) => `<button type="button" role="tab" aria-selected="${f.st === k}" class="${f.st === k ? 'on' : ''}" data-st="${k}">${l}</button>`).join('');
+  const opts = `<option value="">すべてのシリーズ</option>` + series.map(({m, s}) => `<optgroup label="${esc(m.name)}"><option value="m:${esc(m.id)}" ${f.ser === 'm:' + m.id ? 'selected' : ''}>${esc(m.name)}（すべて）</option>${s.map(x => `<option value="${esc(x)}" ${f.ser === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</optgroup>`).join('');
+  $app.innerHTML = `<h1 class="pt">${IC.note}記事一覧 <small>${ps.length}件</small></h1>
+    <div class="filters"><div class="seg" role="tablist" aria-label="状態">${seg}</div>
+      <label class="sel"><span class="sr">シリーズ</span><select id="ser">${opts}</select></label></div>
+    ${open.length ? panel(`未公開 <small>${open.length}件・公開予定順</small>`, rows(open, {series:true, label:true})) : ''}
+    ${done.length ? panel(`公開済み <small>${done.length}件・新しい順</small>`, rows(done, {series:true, label:true, ext:true, noChip:true})) : ''}
+    ${ps.length ? '' : empty('条件に合う記事はありません')}`;
+  $app.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { f.st = b.dataset.st; store.set('kit.filter', f); history.replaceState(null, '', '#list' + keyTail()); listView(); });
+  document.getElementById('ser').onchange = e => { f.ser = e.target.value; store.set('kit.filter', f); listView(); };
 }
-let CUR = null;
+const keyTail = () => (location.hash.match(/&k=[A-Za-z0-9_-]+/) || [''])[0];
+
+/* ---------- 記事詳細：note／X のタブ ---------- */
+let CUR = null, DTAB = 'note';
 /* 本文の最後の行がハッシュタグだけなら、本文から切り離して別枠に出す */
-function splitTags(md, extra){
-  const lines = (md || '').replace(/\s+$/, '').split('\n');
+function splitTags(mdText, extra){
+  const lines = (mdText || '').replace(/\s+$/, '').split('\n');
   const last = (lines[lines.length - 1] || '').trim();
   let tags = [];
   if(/^(#[^\s#]+\s*)+$/.test(last)){ tags = last.split(/\s+/).filter(Boolean); lines.pop(); }
   if(!tags.length && Array.isArray(extra)) tags = extra.map(t => String(t).startsWith('#') ? String(t) : '#' + t);
   return {body: lines.join('\n').replace(/\s+$/, '') + '\n', tags};
 }
+/* X投稿文：公開済みで記事URLがわかっていれば（noteのURL）を実際のURLに置き換える */
+const xText = p => p.published_url ? String(p.x_text || '').split(URL_MARK).join(p.published_url) : String(p.x_text || '');
 async function postView(id){
-  const p = await getPost(id); if(!p){ $app.innerHTML = empty('記事が見つかりません'); return; }
+  const got = await getPost(id); if(!got){ $app.innerHTML = empty('記事が見つかりません'); return; }
+  const p = {...(LIST.find(x => x.id === id) || {}), ...got};
   const imgs = (p.post_images || []).sort((a, b) => a.sort - b.sort);
   const header = imgs.find(i => i.kind === 'header');
   const sp = splitTags(p.body_md, p.hashtags);
   CUR = {p, header, body: sp.body, tags: sp.tags};
-  let md = sp.body;
-  for(const im of imgs.filter(i => i.kind === 'inline')) md = md.split('(image:' + im.file_name + ')').join('(' + im.url + ')');
-  const html = DOMPurify.sanitize(marked.parse(md, {gfm:true, breaks:true}));
+  let mdText = sp.body;
+  for(const im of imgs.filter(i => i.kind === 'inline')) mdText = mdText.split('(image:' + im.file_name + ')').join('(' + im.url + ')');
+  const html = DOMPurify.sanitize(marked.parse(mdText, {gfm:true, breaks:true}));
   const isData = header && String(header.url).startsWith('data:');
-  $app.innerHTML = `<section class="sec"><h2>タイトル</h2><p class="ttl">${esc(p.title)}</p><div class="row"><button type="button" data-act="title">タイトルをコピー</button></div></section>
-   <section class="sec"><h2>見出し画像</h2>${header ? `<img class="img" src="${esc(header.url)}" alt="見出し画像" width="1280" height="670"><div class="row"><button type="button" data-act="image">画像を保存</button>${isData ? '' : `<a class="lnk" href="${esc(header.url)}" target="_blank" rel="noopener">画像を開く</a>`}</div><p class="hint">保存できないときは、画像を長押しして保存してください。</p>` : empty('見出し画像はまだありません')}</section>
-   <section class="sec"><h2>ハッシュタグ</h2>${sp.tags.length ? `<p class="hint" style="margin-top:0">noteの公開設定で入れてください。タグを押すと1つずつコピーできます。</p><div class="tags">${sp.tags.map((t, i) => `<button type="button" class="tag" data-act="tag" data-i="${i}">${esc(t)}</button>`).join('')}</div><div class="row"><button type="button" data-act="tags">まとめてコピー</button></div>` : empty('ハッシュタグはありません')}</section>
-   <section class="sec"><h2>本文</h2><div class="row" style="margin-top:0"><button type="button" data-act="body">本文を全文コピー</button></div>
-     <article class="art">${html}</article>
-     <div class="row"><button type="button" data-act="body">本文を全文コピー</button><button type="button" class="ghost" data-act="raw">原文を表示</button></div>
-     <div class="row" id="verify"><button type="button" data-act="rich">書式付きでコピー</button><button type="button" class="ghost" data-act="verify">コピー内容を確認</button></div>
-     <p class="vres" id="vres" aria-live="polite"></p>
-     <textarea class="raw" id="raw" readonly hidden></textarea></section>
-   <section class="sec"><h2>X投稿文</h2><p class="xt" id="xt"></p><div class="row"><button type="button" data-act="x">X投稿文をコピー</button></div></section>`;
+  const m = magName(p.magazine_id);
+  const dates = isPub(p)
+    ? `<p class="when">${IC.check}公開日：${esc(p.published_at ? mdt(p.published_at) : '不明')}</p>${p.scheduled_at && p.published_at && dayKey(new Date(p.scheduled_at)) !== dayKey(new Date(p.published_at)) ? `<p class="when sub">${IC.cal}公開予定だった日：${esc(mdt(p.scheduled_at))}</p>` : ''}`
+    : `<p class="when">${IC.cal}公開予定：${esc(p.scheduled_at ? mdt(p.scheduled_at) : '未定')}</p>`;
+  const sec = (title, btn, body) => `<section class="sec"><div class="sh"><h2>${title}</h2>${btn || ''}</div>${body}</section>`;
+  const cbtn = (act, label = 'コピー') => `<button type="button" class="mini" data-act="${act}">${IC.copy}${label}</button>`;
+  const xt = xText(p);
+  $abr.innerHTML = chip(p);
+  $app.innerHTML = `<section class="dhead"><h1>${esc(p.title)}</h1>${dates}${m && p.magazine_id !== 'none' ? `<p class="when sub">マガジン：${esc(m)}</p>` : ''}</section>
+    <div class="seg dt" role="tablist" aria-label="投稿先"><button type="button" role="tab" data-tab="note">${IC.note}note（記事）</button><button type="button" role="tab" data-tab="x">${IC.x}X（投稿文）</button></div>
+    <div id="pane-note" role="tabpanel">
+      ${sec('タイトル', cbtn('title'), `<p class="box ttl">${esc(p.title)}</p>`)}
+      ${sec('本文', cbtn('body'), `<div class="clip" id="clip"><article class="art">${html}</article></div>
+        <button type="button" class="ghost wide" id="more" data-act="more" aria-expanded="false">全文を表示</button>
+        <details class="tools"><summary>コピーがうまくいかないとき</summary>
+          <div class="row"><button type="button" class="ghost" data-act="raw">原文を表示</button><button type="button" class="ghost" data-act="rich">書式付きでコピー</button><button type="button" class="ghost" data-act="verify">コピー内容を確認</button></div>
+          <p class="vres" id="vres" aria-live="polite"></p>
+          <textarea class="raw" id="raw" readonly hidden></textarea></details>`)}
+      ${sec('見出し画像', header ? `<button type="button" class="mini" data-act="image">${IC.dl}画像を保存</button>` : '', header
+        ? `<a class="imgw" href="${isData ? '#' : esc(header.url)}" ${isData ? '' : 'target="_blank" rel="noopener"'} aria-label="見出し画像を開く"><img class="img" src="${esc(header.url)}" alt="見出し画像" width="1280" height="670"></a><p class="hint">保存できないときは、画像を長押し（PCは右クリック）して保存してください。</p>`
+        : empty('見出し画像はまだありません'))}
+      ${sec('ハッシュタグ', sp.tags.length ? cbtn('tags', 'まとめてコピー') : '', sp.tags.length
+        ? `<div class="tags">${sp.tags.map((t, i) => `<button type="button" class="tag" data-act="tag" data-i="${i}">${esc(t)}</button>`).join('')}</div><p class="hint">noteの公開設定で入れてください。タグを押すと1つずつコピーできます。</p>`
+        : empty('ハッシュタグはありません'))}
+    </div>
+    <div id="pane-x" role="tabpanel" hidden>
+      ${sec('X投稿文', p.x_text ? cbtn('x') : '', p.x_text ? `<p class="box xt" id="xt"></p><p class="hint">${p.published_url ? '（noteのURL）を公開した記事のURLに置き換えてあります。' : '公開後、黄色の（noteのURL）を記事のURLに置き換えて投稿してください。'}</p>` : empty('X投稿文はまだありません'))}
+      ${p.published_url ? sec('公開した記事', '', `<a class="lnk" href="${esc(p.published_url)}" target="_blank" rel="noopener">${IC.ext}noteで記事を開く</a>`) : ''}
+    </div>`;
   document.getElementById('raw').value = sp.body;
-  document.getElementById('xt').innerHTML = esc(p.x_text).replace('（noteのURL）', '<mark>（noteのURL）</mark>');
+  const xe = document.getElementById('xt');
+  if(xe) xe.innerHTML = p.published_url ? esc(xt) : esc(xt).split(esc(URL_MARK)).join('<mark>' + esc(URL_MARK) + '</mark>');
+  // 本文が短ければ「全文を表示」は出さない
+  const clip = document.getElementById('clip'), more = document.getElementById('more');
+  requestAnimationFrame(() => { if(clip.scrollHeight <= clip.clientHeight + 8){ clip.classList.add('open'); more.hidden = true; } });
+  setTab(DTAB);
+}
+function setTab(tab){
+  DTAB = tab; if(!CUR) return;
+  const p = CUR.p;
+  document.querySelectorAll('[data-tab]').forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  document.getElementById('pane-note').hidden = tab !== 'note';
+  document.getElementById('pane-x').hidden = tab !== 'x';
+  // 画面下に固定する操作（スクロール位置に関係なく押せる）
+  if(tab === 'note'){
+    const noteUrl = isPub(p) && p.published_url ? p.published_url : NOTE_NEW;
+    $bar.innerHTML = `<button type="button" data-act="tags" ${CUR.tags.length ? '' : 'disabled'}>${IC.copy}タグをコピー</button>
+      <a class="btn" href="${esc(noteUrl)}" target="_blank" rel="noopener">${IC.ext}${isPub(p) ? 'noteで見る' : 'noteを開く'}</a>`;
+  } else {
+    const intent = 'https://x.com/intent/post?text=' + encodeURIComponent(xText(p));
+    $bar.innerHTML = `<button type="button" data-act="x" ${p.x_text ? '' : 'disabled'}>${IC.copy}投稿文をコピー</button>
+      <a class="btn ${p.x_text ? '' : 'off'}" href="${p.x_text ? esc(intent) : '#'}" target="_blank" rel="noopener">${IC.x}Xで投稿する</a>`;
+  }
 }
 
 /* ---------- コピーと保存 ---------- */
@@ -148,10 +260,10 @@ function copyFallback(text){
   } catch(e){}
   ta.blur(); ta.remove(); return ok;
 }
-/* 本文の書き込み：Markdown原文を text/plain だけで書く（ChatGPTのコードブロックのコピーと同じ形）。
-   rich=true のときは text/html（書式付き）も一緒に書く */
+/* 本文の書き込み：Markdown原文を text/plain だけで書く。rich=true のときは text/html（書式付き）も一緒に書く */
 async function writeClipboard(text, html){
   const cb = navigator.clipboard;
+  let reason;
   if(cb && window.isSecureContext){
     try {
       if(html && window.ClipboardItem && cb.write){
@@ -161,7 +273,7 @@ async function writeClipboard(text, html){
         await cb.writeText(text);
       }
       return {ok:true, how:'api'};
-    } catch(e){ if(html) return {ok:false, reason:e && e.name}; var reason = e && e.name; }
+    } catch(e){ if(html) return {ok:false, reason:e && e.name}; reason = e && e.name; }
   }
   if(html) return {ok:false, reason:'unsupported'};
   return copyFallback(text) ? {ok:true, how:'legacy'} : {ok:false, reason};
@@ -171,11 +283,11 @@ async function copyText(text, label, html){
   if(!text){ toast(label + 'がありません', true); return; }
   const r = await writeClipboard(text, html);
   if(r.ok){
-    if(label === '本文'){ LAST = text; const v = document.getElementById('verify'); if(v) v.hidden = false; }
-    return toast(label === '本文' ? 'コピーしました（' + text.length + '文字）' : 'コピーしました');
+    if(label === '本文') LAST = text;
+    return toast(label === '本文' ? '本文をコピーしました（' + text.length + '文字）' : label + 'をコピーしました');
   }
-  toast('コピーできませんでした' + (r.reason ? '（' + r.reason + '）' : '') + '。「原文を表示」を長押しして全選択し、コピーしてください', true);
-  if(label === '本文'){ const raw = document.getElementById('raw'); raw.hidden = false; raw.focus(); raw.select(); }
+  toast('コピーできませんでした' + (r.reason ? '（' + r.reason + '）' : '') + (label === '本文' ? '。「原文を表示」を長押しして全選択し、コピーしてください' : ''), true);
+  if(label === '本文'){ const t = document.querySelector('details.tools'); if(t) t.open = true; const raw = document.getElementById('raw'); raw.hidden = false; raw.focus(); raw.select(); }
 }
 /* クリップボードの中身を実際に読み出して、Markdown原文と照合する（iPhoneでは「ペースト」の確認が出る） */
 const stats = s => ({chars:s.length, lines:s.split('\n').length, h:(s.match(/^#{2,3} /gm) || []).length, code:Math.floor((s.match(/^```/gm) || []).length / 2), bold:(s.match(/\*\*[^*\n]+\*\*/g) || []).length});
@@ -187,15 +299,15 @@ async function verifyClipboard(){
   catch(e){ out.className = 'vres ng'; out.textContent = '読み出せませんでした（' + (e && e.name) + '）。「ペースト」の確認が出たら、それをタップしてください。'; return; }
   got = got.replace(/\r\n?/g, '\n');
   const a = stats(want), b = stats(got);
-  const row = (k, n) => `${n}：原文 ${a[k]} ／ クリップボード ${b[k]}${a[k] === b[k] ? '' : ' ← 違います'}`;
-  if(got === want){ out.className = 'vres ok'; out.textContent = '一致しました。Markdown原文がそのまま入っています。\n' + [row('chars','文字数'), row('h','見出し'), row('code','コード'), row('bold','太字')].join('\n'); return; }
+  const line = (k, n) => `${n}：原文 ${a[k]} ／ クリップボード ${b[k]}${a[k] === b[k] ? '' : ' ← 違います'}`;
+  if(got === want){ out.className = 'vres ok'; out.textContent = '一致しました。Markdown原文がそのまま入っています。\n' + [line('chars','文字数'), line('h','見出し'), line('code','コード'), line('bold','太字')].join('\n'); return; }
   let i = 0; while(i < got.length && got[i] === want[i]) i++;
   out.className = 'vres ng';
-  out.textContent = '一致しません。もう一度「本文を全文コピー」を押してください。\n' + [row('chars','文字数'), row('lines','行数'), row('h','見出し'), row('code','コード'), row('bold','太字')].join('\n') + '\n最初に違う位置：' + (i + 1) + '文字目「' + want.slice(i, i + 12) + '」';
+  out.textContent = '一致しません。もう一度、本文の「コピー」を押してください。\n' + [line('chars','文字数'), line('lines','行数'), line('h','見出し'), line('code','コード'), line('bold','太字')].join('\n') + '\n最初に違う位置：' + (i + 1) + '文字目「' + want.slice(i, i + 12) + '」';
 }
 /* 書式付き（HTML）：noteが見出し・太字・コードとして受け取れる素直なHTMLにする */
-function noteHtml(md){
-  return DOMPurify.sanitize(marked.parse(md, {gfm:true, breaks:false}), {ALLOWED_TAGS:['h2','h3','p','strong','em','b','i','ul','ol','li','pre','code','blockquote','a','br','hr','del'], ALLOWED_ATTR:['href']});
+function noteHtml(mdText){
+  return DOMPurify.sanitize(marked.parse(mdText, {gfm:true, breaks:false}), {ALLOWED_TAGS:['h2','h3','p','strong','em','b','i','ul','ol','li','pre','code','blockquote','a','br','hr','del'], ALLOWED_ATTR:['href']});
 }
 function dataBlob(u){ const [m, d] = u.split(','); const bin = atob(d); const a = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], {type: m.slice(5).split(';')[0]}); }
 let DL = null;
@@ -207,16 +319,22 @@ async function saveImage(){
     const blob = String(h.url).startsWith('data:') ? dataBlob(h.url) : await (await fetch(h.url)).blob();
     if(DL){ try { await DL.save({filename:h.file_name, data:blob}); toast('保存しました'); } catch(e){ if(!(e && e.code === 'declined')) toast('この画面では保存できません。画像を長押しして保存してください', true); } return; }
     const file = new File([blob], h.file_name, {type: blob.type || 'image/png'});
-    if(navigator.canShare && navigator.canShare({files:[file]})){ try { await navigator.share({files:[file]}); return; } catch(e){ if(e && e.name === 'AbortError') return; } }
+    // スマホは共有シート（「画像を保存」）、PCはダウンロード
+    const mobile = /iPhone|iPad|Android/i.test(navigator.userAgent);
+    if(mobile && navigator.canShare && navigator.canShare({files:[file]})){ try { await navigator.share({files:[file]}); return; } catch(e){ if(e && e.name === 'AbortError') return; } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = h.file_name; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('保存しました');
   } catch(e){ toast('保存できませんでした。画像を長押しして保存してください', true); }
 }
 document.addEventListener('click', e => {
+  const ym = e.target.closest('[data-ym]');
+  if(ym){ location.replace('#schedule-' + ym.dataset.ym + keyTail()); return; }
+  const tb = e.target.closest('[data-tab]');
+  if(tb){ setTab(tb.dataset.tab); return; }
   const b = e.target.closest('[data-act]'); if(!b || !CUR) return;
   const a = b.dataset.act;
   if(a === 'title') copyText(CUR.p.title, 'タイトル');
-  else if(a === 'x') copyText(CUR.p.x_text, 'X投稿文');
+  else if(a === 'x') copyText(xText(CUR.p), 'X投稿文');
   else if(a === 'body') copyText(CUR.body, '本文');
   else if(a === 'rich') copyText(CUR.body, '本文', noteHtml(CUR.body));
   else if(a === 'verify') verifyClipboard();
@@ -224,6 +342,7 @@ document.addEventListener('click', e => {
   else if(a === 'tag') copyText(CUR.tags[+b.dataset.i], 'ハッシュタグ');
   else if(a === 'image') saveImage();
   else if(a === 'raw'){ const r = document.getElementById('raw'); r.hidden = !r.hidden; }
+  else if(a === 'more'){ const c = document.getElementById('clip'); const open = c.classList.toggle('open'); b.textContent = open ? '折りたたむ' : '全文を表示'; b.setAttribute('aria-expanded', open); if(!open) c.scrollIntoView({block:'start', behavior:'smooth'}); }
 });
 
 /* ---------- 画面の切り替え ---------- */
@@ -232,16 +351,19 @@ $back.addEventListener('click', () => { if(inApp) history.back(); else location.
 async function route(){
   takeKey();
   const h = location.hash.replace(/^#/, '').split('&')[0];
-  const i = h.indexOf('-'); const view = i < 0 ? (h || 'home') : h.slice(0, i), arg = i < 0 ? '' : h.slice(i + 1);
+  const i = h.indexOf('-'); let view = i < 0 ? (h || 'home') : h.slice(0, i); const arg = i < 0 ? '' : h.slice(i + 1);
+  if(view === 'category') view = 'list'; else if(view === 'dates') view = 'schedule';   // 旧画面のブックマーク
   const isPost = view === 'post' && arg;
   document.body.classList.toggle('detail', !!isPost);
-  $tabs.hidden = !!isPost; $bar.hidden = !isPost; $back.hidden = !isPost;
-  $tabs.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.nav === view));
+  $tabs.hidden = !!isPost; $bar.hidden = !isPost; $back.hidden = !isPost; $brand.hidden = !!isPost;
+  $abr.innerHTML = ''; $bar.innerHTML = '';
+  $tabs.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.nav === (isPost ? '' : (['schedule','list'].includes(view) ? view : 'home'))));
+  if(!isPost) DTAB = 'note';
   CUR = null; $toast.classList.remove('on');
   try {
     await load();
     if(isPost) await postView(arg);
-    else { if(view === 'category') categoryView(arg); else if(view === 'dates') datesView(); else homeView(); lastList = location.hash || '#home'; }
+    else { if(view === 'schedule') scheduleView(arg); else if(view === 'list') listView(arg); else homeView(); lastList = location.hash || '#home'; }
     window.scrollTo(0, 0);
   } catch(e){
     $app.innerHTML = e.nokey
