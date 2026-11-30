@@ -138,17 +138,22 @@ function leftLabel(v){
   return n < 0 ? '期限切れ' : n === 0 ? '今日まで' : n === 1 ? '明日まで' : 'あと' + n + '日';
 }
 const leftCls = v => !v ? '' : daysLeft(v) <= 0 ? ' late' : daysLeft(v) <= 3 ? ' soon' : '';
+/* 一覧：まず「未読」「返事待ち（開いたが未回答）」に分け、その中をカテゴリごとに並べる（横スクロールなし） */
 function notifyView(){
-  const f = store.get('kit.ncat', 'all');
-  const cnt = k => k === 'all' ? TASKS.length : TASKS.filter(t => catOf(t) === k).length;
   const ts2 = t => limitOf(t) ? ts(limitOf(t)) : 9e15;
-  const list = TASKS.filter(t => f === 'all' || catOf(t) === f).sort((a, b) => ts2(a) - ts2(b) || ts(a.created_at) - ts(b.created_at));
-  const seg = [['all','すべて'], ...CATS].map(([k, l]) => `<button type="button" class="${f === k ? 'on' : ''}" data-ncat="${k}">${l}<b>${cnt(k)}</b></button>`).join('');
-  const nu = unread().length;
-  $app.innerHTML = `<h1 class="pt">${IC.bell}通知 <small>${nu ? '未読' + nu + '件／' : ''}返事待ち${TASKS.length}件</small></h1>
-    <div class="cats2" role="tablist" aria-label="カテゴリ">${seg}</div>
-    ${list.length ? `<section class="panel"><ul class="rows nrows">${list.map(t => `<li class="r${t.seen_at ? ' seen' : ' new'}"><a class="rl" href="#notify-${esc(t.id)}"><span class="tt"><span class="meta">${t.seen_at ? '' : '<i class="dot" aria-label="未読"></i>'}<span class="kc ${esc(catOf(t))}">${esc(catName(t))}</span>${limitOf(t) ? `<span class="left${leftCls(limitOf(t))}">${esc(leftLabel(limitOf(t)))}</span>` : ''}</span><b>${esc(t.title)}</b></span>${IC.chev}</a></li>`).join('')}</ul></section>`
-      : empty(f === 'all' ? 'いまはありません' : 'このカテゴリはありません')}
+  const byLimit = (a, b) => ts2(a) - ts2(b) || ts(a.created_at) - ts(b.created_at);
+  const item = t => `<li class="r${t.seen_at ? ' seen' : ' new'}"><a class="rl" href="#notify-${esc(t.id)}"><span class="tt">${limitOf(t) ? `<span class="meta"><span class="left${leftCls(limitOf(t))}">${esc(leftLabel(limitOf(t)))}</span></span>` : ''}<b>${t.seen_at ? '' : '<i class="dot" aria-label="未読"></i>'}${esc(t.title)}</b></span>${IC.chev}</a></li>`;
+  const group = (title, ts_, note) => {
+    if(!ts_.length) return '';
+    const parts = CATS.map(([k, l]) => {
+      const xs = ts_.filter(t => catOf(t) === k).sort(byLimit);
+      return xs.length ? `<h3 class="ncat"><span class="kc ${k}">${l}</span><small>${xs.length}件</small></h3><ul class="rows nrows">${xs.map(item).join('')}</ul>` : '';
+    }).join('');
+    return `<section class="panel ngroup"><h2 class="ph">${title} <small>${ts_.length}件${note ? '・' + note : ''}</small></h2>${parts}</section>`;
+  };
+  const un = TASKS.filter(t => !t.seen_at), wait = TASKS.filter(t => t.seen_at);
+  $app.innerHTML = `<h1 class="pt">${IC.bell}通知 <small>${un.length ? '未読' + un.length + '件／' : ''}返事待ち${TASKS.length}件</small></h1>
+    ${TASKS.length ? group('未読', un, '') + group('返事待ち', wait, '開いたけれど、まだ返事していないもの') : empty('いまはありません')}
     ${pushArea()}`;
 }
 function notifyDetail(id){
@@ -492,7 +497,6 @@ document.addEventListener('click', e => {
   const ct = e.target.closest('[data-copytask]'); if(ct){ const t = TASKS.find(x => x.id === ct.dataset.copytask); if(t) copyText(t.copy_text, '文章'); return; }
   if(e.target.closest('#pon')){ enablePush(); return; }
   if(e.target.closest('#ptest')){ testPush(); return; }
-  const nc = e.target.closest('[data-ncat]'); if(nc){ store.set('kit.ncat', nc.dataset.ncat); notifyView(); return; }
   const ym = e.target.closest('[data-ym]');
   if(ym){ location.replace('#schedule-' + ym.dataset.ym + keyTail()); return; }
   const tb = e.target.closest('[data-tab]');
