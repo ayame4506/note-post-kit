@@ -170,7 +170,7 @@ function pushBox(){
   if(IOS && !STANDALONE) return `<p class="pushbox">${IC.bell}通知とアイコンの件数を使うには、Safariの共有ボタン →「ホーム画面に追加」で追加し、そこから開いてください。</p>`;
   if(!PUSH_OK) return '';
   if(Notification.permission === 'denied') return `<p class="pushbox">${IC.bell}通知がオフになっています。設定アプリ →「通知」→「編集デスク」でオンにしてください。</p>`;
-  if(Notification.permission === 'granted' && SUBSCRIBED) return `<p class="pushbox on">${IC.bell}通知：オン</p>`;
+  if(Notification.permission === 'granted' && SUBSCRIBED) return '';   // オンのときは何も出さない（オフ・未設定のときだけ案内を出す）
   return `<div class="pushbox"><button type="button" id="pon">${IC.bell}通知をオンにする</button></div>`;
 }
 const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
