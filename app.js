@@ -112,10 +112,7 @@ function homeView(){
   $app.innerHTML = `${todoPanel()}${pushBox()}<p class="hello">${esc(fmtLong.format(new Date()))}</p>
     <section class="panel hero"><h2 class="ph">${IC.cal}次の投稿</h2>${nextCard}</section>
     ${panel('今後の投稿 <small>予定・準備状況</small>', later.length ? rows(later) : empty('ほかの予定はありません'), open.length > 6 ? '<a class="more" href="#list-open">すべて見る' + IC.chev + '</a>' : '')}
-    ${panel('最近の公開記事', recent.length ? rows(recent, {label:true, ext:true, noChip:true}) : empty('公開済みの記事はありません'), '<a class="more" href="#list-published">すべて見る' + IC.chev + '</a>')}
-    <section class="linkbox"><b>編集デスクのリンク（合言葉入り・ホームが開きます）</b>
-      <p class="hint">ブックマークやメモに保存しておくと、ホーム画面に追加し直すときに使えます。人には共有しないでください。</p>
-      <div class="row"><button type="button" class="ghost" id="copyhome">${IC.copy}ホームのリンクをコピー</button><a class="lnk" id="openhome" href="${esc(homeUrl())}" target="_blank" rel="noopener">${IC.ext}Safariで開く</a></div></section>`;
+    ${panel('最近の公開記事', recent.length ? rows(recent, {label:true, ext:true, noChip:true}) : empty('公開済みの記事はありません'), '<a class="more" href="#list-published">すべて見る' + IC.chev + '</a>')}`;
 }
 
 /* ---------- やること（投稿／判断／スクショ依頼／締切） ---------- */
@@ -173,7 +170,7 @@ function pushBox(){
   if(IOS && !STANDALONE) return `<p class="pushbox">${IC.bell}通知とアイコンの件数を使うには、Safariの共有ボタン →「ホーム画面に追加」で追加し、そこから開いてください。</p>`;
   if(!PUSH_OK) return '';
   if(Notification.permission === 'denied') return `<p class="pushbox">${IC.bell}通知がオフになっています。設定アプリ →「通知」→「編集デスク」でオンにしてください。</p>`;
-  if(Notification.permission === 'granted' && SUBSCRIBED) return `<p class="pushbox on">${IC.bell}通知：オン<button type="button" class="mini" id="ptest">テスト通知</button></p>`;
+  if(Notification.permission === 'granted' && SUBSCRIBED) return `<p class="pushbox on">${IC.bell}通知：オン</p>`;
   return `<div class="pushbox"><button type="button" id="pon">${IC.bell}通知をオンにする</button></div>`;
 }
 const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
@@ -204,9 +201,6 @@ async function checkPush(){
     const sub = await reg.pushManager.getSubscription();
     if(sub){ if(!PV) await call({op:'subscribe', sub: sub.toJSON()}); SUBSCRIBED = true; refreshHome(); }
   } catch(e){}
-}
-async function testPush(){
-  try { if(!PV) await call({op:'testpush'}); toast('テスト通知を送りました。数秒で届きます'); } catch(e){ toast('送れませんでした（' + e.message + '）', true); }
 }
 function refreshHome(){ const v = location.hash.replace(/^#/, '').split('&')[0]; if(!v || v === 'home') homeView(); }
 
@@ -429,8 +423,6 @@ async function saveImage(){
 document.addEventListener('click', e => {
   const an = e.target.closest('[data-ans]'); if(an){ answerTask(an); return; }
   if(e.target.closest('#pon')){ enablePush(); return; }
-  if(e.target.closest('#ptest')){ testPush(); return; }
-  if(e.target.closest('#copyhome')){ writeClipboard(homeUrl()).then(r => toast(r.ok ? 'ホームのリンクをコピーしました' : 'コピーできませんでした', !r.ok)); return; }
   const ym = e.target.closest('[data-ym]');
   if(ym){ location.replace('#schedule-' + ym.dataset.ym + keyTail()); return; }
   const tb = e.target.closest('[data-tab]');
@@ -457,7 +449,6 @@ function keepKeyInUrl(){
   const k = store.get('kit.key', null);
   if(k && !/[&#]k=/.test(location.hash)) history.replaceState(null, '', '#' + (location.hash.replace(/^#/, '') || 'home') + '&k=' + k);
 }
-const homeUrl = () => { const k = store.get('kit.key', null); return location.origin + location.pathname + '#home' + (k ? '&k=' + k : ''); };
 async function route(){
   takeKey(); keepKeyInUrl();
   const h = location.hash.replace(/^#/, '').split('&')[0];

@@ -205,4 +205,3 @@ div.pushbox button{flex:1 1 auto;min-height:46px;background:var(--card);color:va
 .keyform{display:flex;gap:8px;margin-top:12px}
 .keyform input{flex:1;min-height:46px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);color:var(--ink)}
 .keyform button{flex:none}
-.linkbox{background:var(--card);border:1px dashed var(--line);border-radius:14px;padding:12px 14px;margin:0 0 14px;font-size:14px}
