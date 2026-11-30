@@ -14,13 +14,14 @@
 <link rel="manifest" href="manifest.webmanifest?v=2">
 <link rel="icon" href="desk-192.png" type="image/png">
 <link rel="apple-touch-icon" href="desk-180.png">
-<link rel="stylesheet" href="app.css?v=20261130g">
+<link rel="stylesheet" href="app.css?v=20261130i">
 </head>
 <body>
 <header class="appbar">
   <button type="button" id="back" class="back" hidden aria-label="戻る"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>編集デスク</button>
   <span class="brand" id="brand"><span class="logo" aria-hidden="true"><img src="desk-192.png" alt=""></span>編集デスク<small>AI編集部</small></span>
   <span class="appbar-right" id="abr"></span>
+  <a class="bell" id="bell" href="#notify" aria-label="通知"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20.5a2 2 0 004 0"/></svg><b id="bellcount" hidden>0</b></a>
 </header>
 <main id="app" aria-live="polite"><p class="empty">読み込み中…</p></main>
 <nav class="tabs" id="tabs" aria-label="画面">
@@ -33,6 +34,6 @@
 <script src="vendor/marked.umd.js"></script>
 <script src="vendor/purify.min.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261130g"></script>
+<script src="app.js?v=20261130i"></script>
 </body>
 </html>

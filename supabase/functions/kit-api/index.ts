@@ -1,4 +1,4 @@
-// 投稿キットのAPI。合言葉（鍵）が合ったときだけ、一覧・記事1件・やること（一覧と返事）・通知の登録を扱う。
+// 編集デスク（旧称：投稿キット）のAPI。合言葉（鍵）が合ったときだけ、一覧・記事1件・やること（一覧と返事）・通知の登録を扱う。
 // 管理情報（作成経緯・品質メモなど）は返さない。画像は1時間限りの署名付きURLで渡す。
 // 一覧を開いたときに note のRSSを読み、公開された記事を「公開済」にして実際の公開日時（published_at）を記録する
 // （判定方法は執筆担当と同じ：RSSの記事URL、またはタイトルの一致。公開予定 scheduled_at は変えない）。
@@ -46,7 +46,7 @@ async function syncPublished(): Promise<number> {
 }
 
 async function openTasks() {
-  return await sql`select id, kind, title, detail, copy_text, options, recommended, due_at, source_ref, post_id from public.owner_tasks where status = 'open' order by due_at nulls last, created_at`;
+  return await sql`select id, kind, title, detail, body, copy_text, links, options, recommended, reason, due_at, deadline_at, source_ref, post_id, created_at from public.owner_tasks where status = 'open' and kind <> 'post' order by coalesce(due_at, deadline_at) nulls last, created_at`;
 }
 
 Deno.serve(async (req) => {
@@ -76,7 +76,9 @@ Deno.serve(async (req) => {
     // 公開済み・見送りになった記事の「投稿」のやることを片付けてから、未完了のやることを返す
     await sql`update public.owner_tasks t set status = case when p.status = 'published' then 'done' else 'dismissed' end, answered_at = now() from public.posts p where t.post_id = p.id and t.kind = 'post' and t.status = 'open' and p.status in ('published','skipped')`;
     const tasks = await openTasks();
-    return json(req, { magazines, posts, synced, tasks });
+    // 朝の記事：今日（日本時間）のページ。まだなら null（画面は「準備中」）
+    const [morning] = await sql`select day, url, count from public.daily_links where day = (now() at time zone 'Asia/Tokyo')::date`;
+    return json(req, { magazines, posts, synced, tasks, morning: morning ?? null });
   }
   if (body.op === "post" && typeof body.id === "string" && /^[0-9a-f-]{36}$/.test(body.id)) {
     const rows = await sql`select id, title, magazine_id, series, status, scheduled_at, published_at, published_url, body_md, x_text, hashtags from public.posts where id = ${body.id} and status = any(${SHOWN})`;
@@ -90,7 +92,7 @@ Deno.serve(async (req) => {
     return json(req, { post: { ...rows[0], post_images } });
   }
   if (body.op === "tasks") return json(req, { tasks: await openTasks() });
-  // やることへの返事：選んだ答え（判断）か「done」（確認済み・送った）と一言メモ
+  // やることへの返事：選んだ答え（判断）か「done」（やった・読んだ）と一言メモ
   if (body.op === "answer" && typeof body.id === "string" && /^[0-9a-f-]{36}$/.test(body.id)) {
     const rows = await sql`select id, kind, options from public.owner_tasks where id = ${body.id} and status = 'open'`;
     if (!rows.length) return json(req, { ok: false, error: "終わっているか、見つかりません", tasks: await openTasks() });
@@ -114,9 +116,9 @@ Deno.serve(async (req) => {
     await sql`delete from public.push_subscriptions where endpoint = ${body.endpoint}`;
     return json(req, { ok: true });
   }
-  // アプリの「テスト通知」ボタン
+  // 「テスト通知」ボタン（夜間でもすぐ送る）
   if (body.op === "testpush") {
-    await sql`select public.kit_notify('テスト通知', 'アイコンの件数バッジが出ているか確認してください')`;
+    await sql`select private.push_send('テスト通知', 'アイコンの件数バッジが出ているか確認してください', './#notify')`;
     return json(req, { ok: true });
   }
   return json(req, { error: "bad request" }, 400);

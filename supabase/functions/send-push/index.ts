@@ -15,7 +15,7 @@ Deno.serve(async (req) => {
   if (!ready) { webpush.setVapidDetails("https://ayame4506.github.io/note-post-kit/", v.vapid_public_key, v.vapid_private_key); ready = true; }
 
   const b = await req.json().catch(() => ({}));
-  const [{ n }] = await sql`select count(*)::int as n from public.owner_tasks where status = 'open'`;
+  const [{ n }] = await sql`select count(*)::int as n from public.owner_tasks where status = 'open' and kind <> 'post'`;
   const payload = JSON.stringify({ title: String(b.title || "投稿キット").slice(0, 80), body: String(b.body || "").slice(0, 160), url: String(b.url || "./#home"), badge: n });
   const subs = await sql`select endpoint, p256dh, auth from public.push_subscriptions`;
   let sent = 0, removed = 0; const errors: string[] = [];

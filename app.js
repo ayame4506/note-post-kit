@@ -1,5 +1,5 @@
 {
-/* 編集デスク（旧称：投稿キット）：ホーム／スケジュール／記事一覧の3画面＋記事詳細（note・Xのタブ）。
+/* 編集デスク（旧称：投稿キット）：ホーム／スケジュール／記事一覧の3画面＋記事詳細（note・Xのタブ）＋通知ページ（右上の🔔）。
    データは KIT_PREVIEW（プレビュー）か、Edge Function「kit-api」（鍵付きURL）から読む。
    公開予定は scheduled_at、実際の公開日時は published_at（RSSで判定）で、別々に扱う */
 const C = window.KIT_CONFIG;
@@ -10,6 +10,7 @@ const $bar = document.getElementById('bar');
 const $back = document.getElementById('back');
 const $brand = document.getElementById('brand');
 const $abr = document.getElementById('abr');
+const $bell = document.getElementById('bell');
 const $toast = document.getElementById('toast');
 const STATUS = {draft:'作成中', ready:'準備完了', published:'公開済み'};
 const SHORT = {java:'Java', it_ai:'考察', ai_editorial:'AI', none:'他'};
@@ -30,6 +31,7 @@ const IC = {
   note:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V20a.5.5 0 01-.5.5h-10.5a.5.5 0 01-.5-.5V4a.5.5 0 01.5-.5zM14 3.5V8h4M9 12.5h6M9 16h6"/></svg>',
   x:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4l14 16M19 4L5 20"/></svg>',
   prev:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+  sun:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>',
   bell:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20.5a2 2 0 004 0"/></svg>',
   next:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>'
 };
@@ -62,15 +64,17 @@ async function call(body){
   return r.json();
 }
 /* データ：一覧は軽い項目だけ（開くたびにRSSで公開判定）、詳細は開いた記事の本文と画像だけを読む */
-let LIST = null, MAGS = null, TASKS = [];
+let LIST = null, MAGS = null, TASKS = [], MORNING = null;
 async function load(){
   if(LIST) return;
-  if(PV){ MAGS = PV.magazines; TASKS = PV.tasks || []; LIST = PV.posts.map(({body_md, x_text, post_images, ...p}) => ({...p, thumb: (post_images || []).filter(i => i.kind === 'header').map(i => PV.images[i.storage_path])[0] || null})); return; }
-  const j = await call({op:'list'}); MAGS = j.magazines; LIST = j.posts; TASKS = j.tasks || [];
+  if(PV){ MAGS = PV.magazines; TASKS = PV.tasks || []; MORNING = PV.morning || null; LIST = PV.posts.map(({body_md, x_text, post_images, ...p}) => ({...p, thumb: (post_images || []).filter(i => i.kind === 'header').map(i => PV.images[i.storage_path])[0] || null})); return; }
+  const j = await call({op:'list'}); MAGS = j.magazines; LIST = j.posts; TASKS = j.tasks || []; MORNING = j.morning || null;
 }
 /* アイコンの件数バッジ＝未完了のやることの件数（ホーム画面に追加したアプリで有効） */
 function syncBadge(){
-  try { if(!navigator.setAppBadge) return; TASKS.length ? navigator.setAppBadge(TASKS.length) : navigator.clearAppBadge(); } catch(e){}
+  const n = TASKS.length, bc = document.getElementById('bellcount');
+  if(bc){ bc.textContent = n > 99 ? '99+' : String(n); bc.hidden = n === 0; }
+  try { if(!navigator.setAppBadge) return; n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } catch(e){}
 }
 async function getPost(id){
   if(PV){ const p = PV.posts.find(x => x.id === id); return p && {...p, post_images:(p.post_images || []).map(i => ({...i, url: PV.images[i.storage_path]}))}; }
@@ -97,7 +101,13 @@ const panel = (title, body, extra = '') => `<section class="panel"><h2 class="ph
 const unpub = () => LIST.filter(p => !isPub(p) && p.scheduled_at).sort((a, b) => ts(a.scheduled_at) - ts(b.scheduled_at));
 const pubs = () => LIST.filter(isPub).sort((a, b) => ts(b.published_at || b.scheduled_at) - ts(a.published_at || a.scheduled_at));
 
-/* ---------- ホーム：次の投稿・今後の予定・最近の公開 ---------- */
+/* ---------- ホーム：朝の記事・次の投稿・今後の予定・最近の公開 ---------- */
+function morningCard(){
+  const m = MORNING;
+  if(m && m.url && m.day === dayKey(new Date()))
+    return `<a class="morning" href="${esc(m.url)}" target="_blank" rel="noopener">${IC.sun}<span class="mt"><b>朝の記事</b><small>${esc(m.count)}本</small></span><span class="mo">Notionで開く${IC.ext}</span></a>`;
+  return `<div class="morning wait">${IC.sun}<span class="mt"><b>朝の記事</b><small>準備中</small></span></div>`;
+}
 function homeView(){
   const open = unpub();
   const nx = open[0], later = open.slice(1, 6), recent = pubs().slice(0, 3);
@@ -109,57 +119,75 @@ function homeView(){
         <b class="nt">${esc(nx.title)}</b>
         <span class="meta">${chip(nx)}${late ? '<span class="chip late">予定日超過</span>' : ''}</span></span>${IC.chev}</a>`
     : empty('公開予定の記事はありません');
-  $app.innerHTML = `${todoPanel()}${pushBox()}<p class="hello">${esc(fmtLong.format(new Date()))}</p>
+  $app.innerHTML = `${morningCard()}<p class="hello">${esc(fmtLong.format(new Date()))}</p>
     <section class="panel hero"><h2 class="ph">${IC.cal}次の投稿</h2>${nextCard}</section>
     ${panel('今後の投稿 <small>予定・準備状況</small>', later.length ? rows(later) : empty('ほかの予定はありません'), open.length > 6 ? '<a class="more" href="#list-open">すべて見る' + IC.chev + '</a>' : '')}
     ${panel('最近の公開記事', recent.length ? rows(recent, {label:true, ext:true, noChip:true}) : empty('公開済みの記事はありません'), '<a class="more" href="#list-published">すべて見る' + IC.chev + '</a>')}`;
 }
 
-/* ---------- やること（投稿／判断／スクショ依頼／締切） ---------- */
-const KIND = {post:'投稿', decision:'判断', screenshot:'スクショ', deadline:'締切'};
-function dueLabel(t){
-  if(!t.due_at) return '';
-  const d = new Date(t.due_at), today = dayKey(new Date()) === dayKey(d);
-  return t.kind === 'post' ? (today ? '今日 ' + fmtTime.format(d) : mdt(t.due_at)) : (today ? '今日 ' + fmtTime.format(d) + 'まで' : md(t.due_at) + 'まで');
+/* ---------- 通知ページ：判断／応募・締切／依頼／お知らせ ---------- */
+const CATS = [['decision','判断'],['deadline','応募・締切'],['request','依頼'],['notice','お知らせ']];
+const catOf = t => t.kind === 'screenshot' ? 'request' : t.kind;
+const catName = t => (CATS.find(c => c[0] === catOf(t)) || ['', 'お知らせ'])[1];
+const limitOf = t => t.due_at || t.deadline_at || null;
+function daysLeft(v){ return Math.round((new Date(dayKey(new Date(v)) + 'T00:00:00+09:00').getTime() - todayStart()) / 86400000); }
+function leftLabel(v){
+  if(!v) return '';
+  const n = daysLeft(v);
+  return n < 0 ? '期限切れ' : n === 0 ? '今日まで' : n === 1 ? '明日まで' : 'あと' + n + '日';
 }
-function taskItem(t){
-  const opts = Array.isArray(t.options) ? t.options.map(String) : [];
-  const late = t.due_at && ts(t.due_at) < Date.now() ? ' late' : '';
-  let act = '';
-  if(t.kind === 'post'){
-    act = `${t.post_id ? `<a class="btn" href="#post-${esc(t.post_id)}">${IC.note}投稿素材を開く</a>` : ''}<p class="hint">noteで公開すると、自動で消えます。</p>`;
-  } else if(opts.length){
-    act = `<input class="memo" type="text" maxlength="500" placeholder="一言メモ（任意）" aria-label="一言メモ">
-      <div class="opts">${opts.map(o => `<button type="button" class="${o === t.recommended || (!t.recommended && o === opts[0]) ? '' : 'ghost'}" data-ans="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
-  } else {
-    const lbl = t.kind === 'screenshot' ? '送った' : '確認した';
-    act = `${t.kind === 'screenshot' ? '<p class="hint">管理チャット（【分析】の会話）に送ってください。</p>' : ''}
+const leftCls = v => !v ? '' : daysLeft(v) <= 0 ? ' late' : daysLeft(v) <= 3 ? ' soon' : '';
+function notifyView(){
+  const f = store.get('kit.ncat', 'all');
+  const cnt = k => k === 'all' ? TASKS.length : TASKS.filter(t => catOf(t) === k).length;
+  const ts2 = t => limitOf(t) ? ts(limitOf(t)) : 9e15;
+  const list = TASKS.filter(t => f === 'all' || catOf(t) === f).sort((a, b) => ts2(a) - ts2(b) || ts(a.created_at) - ts(b.created_at));
+  const seg = [['all','すべて'], ...CATS].map(([k, l]) => `<button type="button" class="${f === k ? 'on' : ''}" data-ncat="${k}">${l}<b>${cnt(k)}</b></button>`).join('');
+  $app.innerHTML = `<h1 class="pt">${IC.bell}通知 <small>${TASKS.length}件</small></h1>
+    <div class="cats2" role="tablist" aria-label="カテゴリ">${seg}</div>
+    ${list.length ? `<section class="panel"><ul class="rows nrows">${list.map(t => `<li class="r"><a class="rl" href="#notify-${esc(t.id)}"><span class="tt"><span class="meta"><span class="kc ${esc(catOf(t))}">${esc(catName(t))}</span>${limitOf(t) ? `<span class="left${leftCls(limitOf(t))}">${esc(leftLabel(limitOf(t)))}</span>` : ''}</span><b>${esc(t.title)}</b></span>${IC.chev}</a></li>`).join('')}</ul></section>`
+      : empty(f === 'all' ? 'いまはありません' : 'このカテゴリはありません')}
+    ${pushArea()}`;
+}
+function notifyDetail(id){
+  const t = TASKS.find(x => x.id === id);
+  if(!t){ $app.innerHTML = empty('終わっているか、見つかりません'); return; }
+  const opts = Array.isArray(t.options) && t.options.length ? t.options.map(String) : null;
+  const k = catOf(t);
+  const dl = v => `${md(v)}${dayKey(new Date(v)) === dayKey(new Date()) ? ' ' + fmtTime.format(new Date(v)) : ''}`;
+  let dates = '';
+  if(k === 'deadline' && t.deadline_at) dates += `<p class="when">${IC.cal}締切日：${esc(dl(t.deadline_at))}</p>`;
+  if(t.due_at) dates += `<p class="when${k === 'deadline' ? '' : ''}">${IC.check}${k === 'deadline' ? '決める期限' : '期限'}：${esc(dl(t.due_at))}<span class="left${leftCls(t.due_at)}">${esc(leftLabel(t.due_at))}</span></p>`;
+  else if(k === 'deadline' && t.deadline_at) dates += `<p class="when">${IC.check}締切まで<span class="left${leftCls(t.deadline_at)}">${esc(leftLabel(t.deadline_at))}</span></p>`;
+  const text = [t.detail, t.body].filter(Boolean).join('\n\n');
+  const links = Array.isArray(t.links) ? t.links.filter(l => l && /^https?:\/\//.test(l.url)) : [];
+  let act;
+  if(opts || k === 'decision' || k === 'deadline'){
+    const o = opts || ['OK', '見送り'];
+    act = `<div class="opts">${o.map(x => `<button type="button" class="${x === t.recommended || (!t.recommended && x === o[0]) ? '' : 'ghost'}" data-ans="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
+  } else act = `<div class="opts"><button type="button" data-ans="done">${IC.check}${k === 'notice' ? '読んだ' : 'やった'}</button></div>`;
+  $abr.innerHTML = `<span class="kc ${esc(k)}">${esc(catName(t))}</span>`;
+  $app.innerHTML = `<section class="dhead"><h1>${esc(t.title)}</h1>${dates}</section>
+    <div data-task="${esc(t.id)}">
+    ${text ? `<section class="sec"><p class="ntext">${esc(text)}</p></section>` : ''}
+    ${t.copy_text ? `<section class="sec"><div class="sh"><h2>コピーして使う</h2><button type="button" class="mini" data-copytask="${esc(t.id)}">${IC.copy}コピー</button></div><p class="box ntext">${esc(t.copy_text)}</p></section>` : ''}
+    ${links.length ? `<section class="sec"><div class="sh"><h2>関連リンク</h2></div><ul class="links">${links.map(l => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${IC.ext}<span>${esc(l.title || l.url)}</span></a></li>`).join('')}</ul></section>` : ''}
+    ${t.recommended ? `<section class="sec rec2"><div class="sh"><h2>おすすめ：${esc(t.recommended)}</h2></div>${t.reason ? `<p class="ntext">${esc(t.reason)}</p>` : ''}</section>` : ''}
+    <section class="sec"><div class="sh"><h2>返事</h2></div>
       <input class="memo" type="text" maxlength="500" placeholder="一言メモ（任意）" aria-label="一言メモ">
-      <div class="opts"><button type="button" data-ans="done">${IC.check}${lbl}</button></div>`;
-  }
-  return `<li class="tk" data-task="${esc(t.id)}">
-    <div class="tkh"><span class="kc ${esc(t.kind)}">${esc(KIND[t.kind] || '')}</span>${t.due_at ? `<span class="due${late}">${esc(dueLabel(t))}</span>` : ''}</div>
-    <b class="tkt">${esc(t.title)}</b>
-    ${t.detail ? `<p class="tkd">${esc(t.detail)}</p>` : ''}
-    ${t.copy_text ? `<div class="cpy"><p>${esc(t.copy_text)}</p><button type="button" class="mini" data-copytask="${esc(t.id)}">${IC.copy}コピー</button></div>` : ''}
-    ${t.recommended && opts.length ? `<p class="rec">おすすめ：<b>${esc(t.recommended)}</b></p>` : ''}
-    ${act}</li>`;
-}
-function todoPanel(){
-  return `<section class="panel todo" id="todo"><h2 class="ph">${IC.check}やること <b class="cnt">${TASKS.length}件</b></h2>
-    ${TASKS.length ? `<ul class="tasks">${TASKS.map(taskItem).join('')}</ul>` : '<p class="none">いまはありません</p>'}</section>`;
+      ${act}</section></div>`;
 }
 async function answerTask(btn){
-  const li = btn.closest('[data-task]'); if(!li) return;
-  const id = li.dataset.task, ans = btn.dataset.ans, memo = li.querySelector('.memo');
-  li.querySelectorAll('button,input').forEach(x => x.disabled = true);
+  const box = btn.closest('[data-task]'); if(!box) return;
+  const id = box.dataset.task, ans = btn.dataset.ans, memo = box.querySelector('.memo');
+  box.querySelectorAll('button,input').forEach(x => x.disabled = true);
   try {
     if(PV){ TASKS = TASKS.filter(t => t.id !== id); }
     else { const r = await call({op:'answer', id, answer:ans, note: memo ? memo.value.trim() : ''}); TASKS = r.tasks || TASKS.filter(t => t.id !== id); if(r.ok === false) toast(r.error || '返事できませんでした', true); }
     toast(ans === 'done' ? '完了にしました' : '「' + ans + '」と返事しました');
     syncBadge();
-    const p = document.getElementById('todo'); if(p) p.outerHTML = todoPanel();
-  } catch(e){ li.querySelectorAll('button,input').forEach(x => x.disabled = false); toast('送れませんでした（' + e.message + '）', true); }
+    location.replace('#notify' + keyTail());
+  } catch(e){ box.querySelectorAll('button,input').forEach(x => x.disabled = false); toast('送れませんでした（' + e.message + '）', true); }
 }
 
 /* ---------- 通知（Web Push） ---------- */
@@ -167,12 +195,18 @@ const PUSH_OK = 'serviceWorker' in navigator && 'PushManager' in window && 'Noti
 const STANDALONE = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let SUBSCRIBED = false;
-function pushBox(){
-  if(IOS && !STANDALONE) return `<p class="pushbox">${IC.bell}通知とアイコンの件数を使うには、Safariの共有ボタン →「ホーム画面に追加」で追加し、そこから開いてください。</p>`;
-  if(!PUSH_OK) return '';
-  if(Notification.permission === 'denied') return `<p class="pushbox">${IC.bell}通知がオフになっています。設定アプリ →「通知」→「編集デスク」でオンにしてください。</p>`;
-  if(Notification.permission === 'granted' && SUBSCRIBED) return '';   // オンのときは何も出さない（オフ・未設定のときだけ案内を出す）
-  return `<div class="pushbox"><button type="button" id="pon">${IC.bell}通知をオンにする</button></div>`;
+function pushArea(){
+  let inner;
+  if(IOS && !STANDALONE) inner = `<p class="hint">通知とアイコンの件数を使うには、Safariの共有ボタン →「ホーム画面に追加」で追加し、そこから開いてください。</p>`;
+  else if(!PUSH_OK) inner = `<p class="hint">このブラウザでは通知を使えません。</p>`;
+  else if(Notification.permission === 'denied') inner = `<p class="hint">通知がオフになっています。設定アプリ →「通知」→「編集デスク」でオンにしてください。</p>`;
+  else if(Notification.permission === 'granted' && SUBSCRIBED) inner = `<div class="row"><span class="pon">${IC.check}通知：オン</span><button type="button" class="ghost" id="ptest">テスト通知</button></div>`;
+  else inner = `<div class="row"><button type="button" id="pon">${IC.bell}通知をオンにする</button></div>`;
+  return `<section class="sec pusharea"><div class="sh"><h2>スマホへの通知</h2></div>${inner}
+    <p class="hint">届くのは朝8:00（朝の記事とやることの件数）と、投稿の推奨時刻だけ。締切の3日前と異常のときは例外ですぐ届きます。23:00〜7:00は鳴りません。</p></section>`;
+}
+async function testPush(){
+  try { if(!PV) await call({op:'testpush'}); toast('テスト通知を送りました。数秒で届きます'); } catch(e){ toast('送れませんでした（' + e.message + '）', true); }
 }
 const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
 let SWREG = null;
@@ -203,7 +237,7 @@ async function checkPush(){
     if(sub){ if(!PV) await call({op:'subscribe', sub: sub.toJSON()}); SUBSCRIBED = true; refreshHome(); }
   } catch(e){}
 }
-function refreshHome(){ const v = location.hash.replace(/^#/, '').split('&')[0]; if(!v || v === 'home') homeView(); }
+function refreshHome(){ const v = location.hash.replace(/^#/, '').split('&')[0]; if(v === 'notify') notifyView(); }
 
 /* ---------- スケジュール：月間カレンダー ---------- */
 function scheduleView(arg){
@@ -425,6 +459,8 @@ document.addEventListener('click', e => {
   const an = e.target.closest('[data-ans]'); if(an){ answerTask(an); return; }
   const ct = e.target.closest('[data-copytask]'); if(ct){ const t = TASKS.find(x => x.id === ct.dataset.copytask); if(t) copyText(t.copy_text, '文章'); return; }
   if(e.target.closest('#pon')){ enablePush(); return; }
+  if(e.target.closest('#ptest')){ testPush(); return; }
+  const nc = e.target.closest('[data-ncat]'); if(nc){ store.set('kit.ncat', nc.dataset.ncat); notifyView(); return; }
   const ym = e.target.closest('[data-ym]');
   if(ym){ location.replace('#schedule-' + ym.dataset.ym + keyTail()); return; }
   const tb = e.target.closest('[data-tab]');
@@ -445,7 +481,7 @@ document.addEventListener('click', e => {
 
 /* ---------- 画面の切り替え ---------- */
 let lastList = '#home', inApp = false;
-$back.addEventListener('click', () => { if(inApp) history.back(); else location.hash = lastList; });
+$back.addEventListener('click', () => { if(inApp) history.back(); else location.hash = document.body.classList.contains('ndetail') ? '#notify' : lastList; });
 /* アドレスに合言葉がなければ付け直す（どの画面からホーム画面に追加・ブックマークしても開けるように） */
 function keepKeyInUrl(){
   const k = store.get('kit.key', null);
@@ -457,16 +493,20 @@ async function route(){
   const i = h.indexOf('-'); let view = i < 0 ? (h || 'home') : h.slice(0, i); const arg = i < 0 ? '' : h.slice(i + 1);
   if(view === 'category') view = 'list'; else if(view === 'dates') view = 'schedule';   // 旧画面のブックマーク
   const isPost = view === 'post' && arg;
+  const isNote = view === 'notify' && arg;   // 通知の詳細
   document.body.classList.toggle('detail', !!isPost);
-  $tabs.hidden = !!isPost; $bar.hidden = !isPost; $back.hidden = !isPost; $brand.hidden = !!isPost;
+  document.body.classList.toggle('ndetail', !!isNote);
+  $tabs.hidden = !!(isPost || isNote); $bar.hidden = !isPost; $back.hidden = !(isPost || isNote); $brand.hidden = !!(isPost || isNote);
+  $bell.hidden = !!isPost; $bell.classList.toggle('on', view === 'notify');
   $abr.innerHTML = ''; $bar.innerHTML = '';
-  $tabs.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.nav === (isPost ? '' : (['schedule','list'].includes(view) ? view : 'home'))));
+  $tabs.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.nav === (isPost || view === 'notify' ? '' : (['schedule','list'].includes(view) ? view : 'home'))));
   if(!isPost) DTAB = 'note';
   CUR = null; $toast.classList.remove('on');
   try {
     await load(); syncBadge();
     if(isPost) await postView(arg);
-    else { if(view === 'schedule') scheduleView(arg); else if(view === 'list') listView(arg); else homeView(); lastList = location.hash || '#home'; }
+    else if(isNote) notifyDetail(arg);
+    else { if(view === 'schedule') scheduleView(arg); else if(view === 'list') listView(arg); else if(view === 'notify') notifyView(); else homeView(); lastList = location.hash || '#home'; }
     window.scrollTo(0, 0);
   } catch(e){
     $app.innerHTML = e.nokey
@@ -482,12 +522,12 @@ document.addEventListener('submit', e => {
   store.set('kit.key', m[1]); LIST = null; location.hash = '#home&k=' + m[1];
 });
 window.addEventListener('hashchange', () => { inApp = true; route(); });
-/* 通知を押して開いたとき（Service Worker から）は「やること」へ */
+/* 通知を押して開いたとき（Service Worker から）は、通知の行き先（ホーム・記事・通知ページ）へ */
 if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => {
   if(ev.data && ev.data.type === 'open'){ LIST = null; if(location.hash.split('&')[0] === (ev.data.hash || '#home')) route(); else location.hash = (ev.data.hash || '#home') + keyTail(); }
 });
-/* アプリに戻ってきたら、やることと件数を読み直す */
-document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible' && !PV && LIST && !document.body.classList.contains('detail')){ LIST = null; route(); } });
+/* アプリに戻ってきたら、やること・朝の記事・件数を読み直す（日付が変わっていれば朝の記事も入れ替わる） */
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible' && !PV && LIST && !document.body.classList.contains('detail') && !document.body.classList.contains('ndetail')){ LIST = null; route(); } });
 route();
 checkPush();
 }
