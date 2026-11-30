@@ -279,3 +279,11 @@ div.pushbox button{flex:1 1 auto;min-height:46px;background:var(--card);color:va
 .pswitch.on .knob{background:var(--ac)}
 .pswitch.on .knob::after{transform:translateX(18px)}
 .pswitch:disabled{opacity:.5}
+/* 通知一覧：1件ずつカードにして境目をはっきりさせる */
+.ngroup .nrows{display:flex;flex-direction:column;gap:8px;padding:0 12px 4px}
+.ngroup .nrows .r{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 12px}
+.ngroup .nrows .r + .r{border-top:1px solid var(--line)}
+.ngroup .nrows .r.new{border-left:4px solid var(--ng)}
+.ngroup .nrows .rl{min-height:54px;padding:8px 0}
+.ngroup .ncat{padding:0 12px}
+.ngroup{padding-bottom:12px}

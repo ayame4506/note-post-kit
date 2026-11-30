@@ -153,7 +153,7 @@ function notifyView(){
   };
   const un = TASKS.filter(t => !t.seen_at), wait = TASKS.filter(t => t.seen_at);
   $app.innerHTML = `<div class="ptrow"><h1 class="pt">${IC.bell}通知 <small>${un.length ? '未読' + un.length + '件／' : ''}返事待ち${TASKS.length}件</small></h1>${pushSwitch()}</div>
-    ${TASKS.length ? group('未読', un, '') + group('返事待ち', wait, '開いたけれど、まだ返事していないもの') : empty('いまはありません')}
+    ${TASKS.length ? group('未読', un, '') + group('返事待ち', wait, '') : empty('いまはありません')}
     ${pushArea()}`;
 }
 function notifyDetail(id){
@@ -231,15 +231,13 @@ const PUSH_OK = 'serviceWorker' in navigator && 'PushManager' in window && 'Noti
 const STANDALONE = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let SUBSCRIBED = false;
+/* 通知が使えないときだけ、ページの下に理由を出す（使えるときは右上のスイッチだけ） */
 function pushArea(){
-  let inner;
-  if(IOS && !STANDALONE) inner = `<p class="hint">通知とアイコンの件数を使うには、Safariの共有ボタン →「ホーム画面に追加」で追加し、そこから開いてください。</p>`;
-  else if(!PUSH_OK) inner = `<p class="hint">このブラウザでは通知を使えません。</p>`;
-  else if(Notification.permission === 'denied') inner = `<p class="hint">通知がオフになっています。設定アプリ →「通知」→「編集デスク」でオンにしてください。</p>`;
-  else if(Notification.permission === 'granted' && SUBSCRIBED) inner = `<div class="row"><span class="pon">${IC.check}通知：オン</span><button type="button" class="ghost" id="ptest">テスト通知</button></div>`;
-  else inner = `<p class="hint">いまは通知がオフです。右上のスイッチでオンにできます。</p>`;
-  return `<section class="sec pusharea"><div class="sh"><h2>スマホへの通知</h2></div>${inner}
-    <p class="hint">届くのは朝8:00（朝の記事とやることの件数）と、投稿の推奨時刻だけ。締切の3日前と異常のときは例外ですぐ届きます。23:00〜7:00は鳴りません。</p></section>`;
+  let msg = '';
+  if(IOS && !STANDALONE) msg = '通知とアイコンの件数を使うには、Safariの共有ボタン →「ホーム画面に追加」で追加し、そこから開いてください。';
+  else if(!PUSH_OK) msg = 'このブラウザでは通知を使えません。';
+  else if(Notification.permission === 'denied') msg = '通知が止められています。設定アプリ →「通知」→「編集デスク」でオンにしてください。';
+  return msg ? `<section class="sec pusharea"><p class="hint">${msg}</p></section>` : '';
 }
 /* 通知ページ右上のオン／オフのスイッチ（使えない環境では押せない。理由は下の「スマホへの通知」に出る） */
 function pushSwitch(){
