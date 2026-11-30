@@ -19,7 +19,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:17px}
 .brand small{font-size:12px;font-weight:600;color:var(--mute);border-left:1px solid var(--line);padding-left:8px}
 .logo{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--ac);color:var(--acink)}
-.logo svg{width:18px;height:18px;stroke-width:2.1}
+.logo img{width:30px;height:30px;border-radius:8px;display:block}
 .back{background:transparent;color:var(--ink);min-height:44px;padding:4px 8px 4px 0;font-size:15px;font-weight:600;gap:2px;flex:none;border:0}
 .appbar-right{margin-left:auto}
 

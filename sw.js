@@ -1,14 +1,14 @@
-/* 投稿キットの Service Worker：通知を表示し、アイコンの件数バッジを更新する。
+/* 編集デスクの Service Worker：通知を表示し、アイコンの件数バッジを更新する。
    画面のキャッシュはしない（いつも最新を読む） */
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 
 self.addEventListener('push', e => {
   let d = {};
-  try { d = e.data ? e.data.json() : {}; } catch(_) { d = {title: '投稿キット', body: e.data ? e.data.text() : ''}; }
+  try { d = e.data ? e.data.json() : {}; } catch(_) { d = {title: '編集デスク', body: e.data ? e.data.text() : ''}; }
   const n = Number.isFinite(d.badge) ? d.badge : null;
-  const jobs = [self.registration.showNotification(d.title || '投稿キット', {
-    body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: 'kit', renotify: true,
+  const jobs = [self.registration.showNotification(d.title || '編集デスク', {
+    body: d.body || '', icon: 'desk-192.png', badge: 'desk-192.png', tag: 'kit', renotify: true,
     data: {url: d.url || './#home'}
   })];
   if(n !== null && self.navigator && self.navigator.setAppBadge){

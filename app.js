@@ -1,5 +1,5 @@
 {
-/* 投稿キット：ホーム／スケジュール／記事一覧の3画面＋記事詳細（note・Xのタブ）。
+/* 編集デスク（旧称：投稿キット）：ホーム／スケジュール／記事一覧の3画面＋記事詳細（note・Xのタブ）。
    データは KIT_PREVIEW（プレビュー）か、Edge Function「kit-api」（鍵付きURL）から読む。
    公開予定は scheduled_at、実際の公開日時は published_at（RSSで判定）で、別々に扱う */
 const C = window.KIT_CONFIG;
@@ -169,7 +169,7 @@ let SUBSCRIBED = false;
 function pushBox(){
   if(IOS && !STANDALONE) return `<p class="pushbox">${IC.bell}通知とアイコンの件数を使うには、Safariの共有ボタン →「ホーム画面に追加」で追加し、そこから開いてください。</p>`;
   if(!PUSH_OK) return '';
-  if(Notification.permission === 'denied') return `<p class="pushbox">${IC.bell}通知がオフになっています。設定アプリ →「通知」→「投稿キット」でオンにしてください。</p>`;
+  if(Notification.permission === 'denied') return `<p class="pushbox">${IC.bell}通知がオフになっています。設定アプリ →「通知」→「編集デスク」でオンにしてください。</p>`;
   if(Notification.permission === 'granted' && SUBSCRIBED) return `<p class="pushbox on">${IC.bell}通知：オン<button type="button" class="mini" id="ptest">テスト通知</button></p>`;
   return `<div class="pushbox"><button type="button" id="pon">${IC.bell}通知をオンにする</button></div>`;
 }
@@ -468,7 +468,7 @@ async function route(){
   } catch(e){
     $app.innerHTML = e.nokey
       ? `<section class="sec"><p class="err">${esc(e.message)}</p><p class="hint">ブックマークしたURL（またはカレンダーの予定のリンク）から開き直すか、そのURLを下に貼り付けてください。</p>
-        <form class="keyform" id="keyform"><input type="url" id="keyurl" placeholder="https://ayame4506.github.io/note-post-kit/#…&k=…" aria-label="投稿キットのURL" autocomplete="off"><button type="submit">開く</button></form></section>`
+        <form class="keyform" id="keyform"><input type="url" id="keyurl" placeholder="https://ayame4506.github.io/note-post-kit/#…&k=…" aria-label="編集デスクのURL" autocomplete="off"><button type="submit">開く</button></form></section>`
       : `<section class="sec"><p class="err">読み込めませんでした</p><p class="hint">${esc(e.message)}。通信状態を確かめて、もう一度開いてください。</p><div class="row"><button type="button" onclick="location.reload()">再読み込み</button></div></section>`;
   }
 }
