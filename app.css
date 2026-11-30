@@ -283,7 +283,9 @@ div.pushbox button{flex:1 1 auto;min-height:46px;background:var(--card);color:va
 .ngroup .nrows{display:flex;flex-direction:column;gap:8px;padding:0 12px 4px}
 .ngroup .nrows .r{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 12px}
 .ngroup .nrows .r + .r{border-top:1px solid var(--line)}
-.ngroup .nrows .r.new{border-left:4px solid var(--ng)}
 .ngroup .nrows .rl{min-height:54px;padding:8px 0}
 .ngroup .ncat{padding:0 12px}
 .ngroup{padding-bottom:12px}
+.ngroup .nrows .r,.ngroup .nrows .r.seen{width:100%;box-sizing:border-box}
+.ngroup .nrows .r.seen .tt b{font-weight:700;color:var(--ink)}
+.ngroup .nrows .rl{min-height:78px}

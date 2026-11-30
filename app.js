@@ -142,12 +142,12 @@ const leftCls = v => !v ? '' : daysLeft(v) <= 0 ? ' late' : daysLeft(v) <= 3 ? '
 function notifyView(){
   const ts2 = t => limitOf(t) ? ts(limitOf(t)) : 9e15;
   const byLimit = (a, b) => ts2(a) - ts2(b) || ts(a.created_at) - ts(b.created_at);
-  const item = t => `<li class="r${t.seen_at ? ' seen' : ' new'}"><a class="rl" href="#notify-${esc(t.id)}"><span class="tt">${limitOf(t) ? `<span class="meta"><span class="left${leftCls(limitOf(t))}">${esc(leftLabel(limitOf(t)))}</span></span>` : ''}<b>${t.seen_at ? '' : '<i class="dot" aria-label="未読"></i>'}${esc(t.title)}</b></span>${IC.chev}</a></li>`;
+  const item = t => `<li class="r${t.seen_at ? ' seen' : ' new'}"><a class="rl" href="#notify-${esc(t.id)}"><span class="tt">${limitOf(t) ? `<span class="meta"><span class="left${leftCls(limitOf(t))}">${esc(leftLabel(limitOf(t)))}</span></span>` : ''}<b>${esc(t.title)}</b></span>${IC.chev}</a></li>`;
   const group = (title, ts_, note) => {
     if(!ts_.length) return '';
     const parts = CATS.map(([k, l]) => {
       const xs = ts_.filter(t => catOf(t) === k).sort(byLimit);
-      return xs.length ? `<h3 class="ncat"><span class="kc ${k}">${l}</span><small>${xs.length}件</small></h3><ul class="rows nrows">${xs.map(item).join('')}</ul>` : '';
+      return xs.length ? `<h3 class="ncat"><span class="kc ${k}">${l}</span></h3><ul class="rows nrows">${xs.map(item).join('')}</ul>` : '';
     }).join('');
     return `<section class="panel ngroup"><h2 class="ph">${title} <small>${ts_.length}件${note ? '・' + note : ''}</small></h2>${parts}</section>`;
   };
