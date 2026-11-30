@@ -77,7 +77,8 @@ Deno.serve(async (req) => {
     await sql`update public.owner_tasks t set status = case when p.status = 'published' then 'done' else 'dismissed' end, answered_at = now() from public.posts p where t.post_id = p.id and t.kind = 'post' and t.status = 'open' and p.status in ('published','skipped')`;
     const tasks = await openTasks();
     // 朝の記事：今日（日本時間）のページ。まだなら null（画面は「準備中」）
-    const [morning] = await sql`select day, url, count from public.daily_links where day = (now() at time zone 'Asia/Tokyo')::date`;
+    // day は文字列（YYYY-MM-DD）で返す（postgres.js は date 型を Date にしてしまい、画面の日付比較が外れるため）
+    const [morning] = await sql`select day::text as day, url, count from public.daily_links where day = (now() at time zone 'Asia/Tokyo')::date`;
     return json(req, { magazines, posts, synced, tasks, morning: morning ?? null });
   }
   if (body.op === "post" && typeof body.id === "string" && /^[0-9a-f-]{36}$/.test(body.id)) {
