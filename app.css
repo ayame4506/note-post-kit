@@ -9,7 +9,7 @@
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 "Hiragino Sans","Noto Sans JP",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
-body.detail{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+body.detail{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
 a{color:var(--ac)}
 svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
@@ -361,3 +361,4 @@ button.rl{width:100%;background:none;border:0;padding:10px 0;text-align:left;fon
 .cal button.ev{font:inherit;cursor:pointer}
 .cal button.ev{flex:none;height:auto;min-height:0;padding:0 2px;margin:2px auto 0;line-height:1.9;font-size:10.5px;font-weight:700;border-radius:6px;width:100%;max-width:52px;box-shadow:none}
 .sacts .btn,.sacts button{flex:none;height:auto;padding:10px 14px}
+.bar .barnote{grid-column:1/-1;margin:0 0 -2px;text-align:center;font-size:12.5px;font-weight:700;color:var(--mute)}

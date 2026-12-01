@@ -548,7 +548,7 @@ function setTab(tab){
   // 画面下に固定する操作（スクロール位置に関係なく押せる）
   if(tab === 'note'){
     // 投稿に使う4つを並べる（スクロールしなくても押せる）
-    $bar.innerHTML = `<div class="acts4">
+    $bar.innerHTML = `<p class="barnote">本文を貼ったら、最初の見出しの上で［＋］→［目次］</p><div class="acts4">
       <button type="button" data-act="image" ${CUR.header ? '' : 'disabled'}>${IC.dl}<span>画像を保存</span></button>
       <button type="button" data-act="title">${IC.copy}<span>タイトル</span></button>
       <button type="button" data-act="body">${IC.copy}<span>本文</span></button>
