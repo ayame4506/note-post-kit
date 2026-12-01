@@ -296,7 +296,7 @@ function refreshHome(){ const v = location.hash.replace(/^#/, '').split('&')[0];
 
 /* ---------- スケジュール：月間カレンダー ---------- */
 /* スケジュールの操作：記事を長押し→動かす先の日をタップ（先に記事があれば入れ替え）。「休みの日を設定」中は日付をタップで休みの印 */
-let MOVE = null, OFFMODE = false, SCHED_YM = '';
+let MOVE = null, OFFMODE = false, SCHED_YM = '', CONFIRM = null;
 function scheduleView(arg){
   const now = dayKey(new Date());
   const ym = /^\d{4}-\d{2}$/.test(arg) ? arg : now.slice(0, 7);
@@ -325,7 +325,9 @@ function scheduleView(arg){
   }
   const tail = (7 - (lead + days) % 7) % 7;
   for(let i = 0; i < tail; i++) cells += '<div class="c out"></div>';
-  const banner = MOVE ? `<div class="mvbar">${IC.cal}<span>「${esc(MOVE.title.replace(/^【候補】/, ''))}」を動かす日をタップ</span><button type="button" class="mini" data-mvcancel="1">やめる</button></div>`
+  const short = t => esc(String(t || '').replace(/^【候補】/, '').slice(0, 22));
+  const banner = CONFIRM ? `<div class="mvbar cf"><span>${CONFIRM.other ? `${md(CONFIRM.day + 'T12:00:00+09:00')}の「${short(CONFIRM.other.title)}」と<b>入れ替え</b>ます` : `「${short(CONFIRM.title)}」を${md(CONFIRM.day + 'T12:00:00+09:00')}へ<b>動かし</b>ます`}</span><div class="cfb"><button type="button" data-cfok="1">${CONFIRM.other ? '入れ替える' : '動かす'}</button><button type="button" class="ghost" data-mvcancel="1">やめる</button></div></div>`
+    : MOVE ? `<div class="mvbar">${IC.cal}<span>「${esc(MOVE.title.replace(/^【候補】/, ''))}」を動かす日をタップ</span><button type="button" class="mini" data-mvcancel="1">やめる</button></div>`
     : OFFMODE ? `<div class="mvbar off">${IC.cal}<span>休みにする日（外す日）をタップ</span><button type="button" class="mini" data-offmode="0">終わる</button></div>` : '';
   $app.innerHTML = `<h1 class="pt">${IC.cal}投稿スケジュール</h1>
     <section class="panel cal">
@@ -345,7 +347,7 @@ function scheduleView(arg){
 function bindLongPress(){
   $app.querySelectorAll('[data-mv]').forEach(el => {
     let t = null, sx = 0, sy = 0;
-    const start = e => { const pt = e.touches ? e.touches[0] : e; sx = pt.clientX; sy = pt.clientY; t = setTimeout(() => { t = null; el.dataset.lp = '1'; MOVE = {id: el.dataset.mv, title: el.dataset.mt}; OFFMODE = false; if(navigator.vibrate) navigator.vibrate(15); scheduleView(SCHED_YM); }, 480); };
+    const start = e => { const pt = e.touches ? e.touches[0] : e; sx = pt.clientX; sy = pt.clientY; t = setTimeout(() => { t = null; el.dataset.lp = '1'; MOVE = {id: el.dataset.mv, title: el.dataset.mt}; OFFMODE = false; if(navigator.vibrate) navigator.vibrate(15); scheduleView(SCHED_YM); }, 600); };
     const move = e => { const pt = e.touches ? e.touches[0] : e; if(t && (Math.abs(pt.clientX - sx) > 8 || Math.abs(pt.clientY - sy) > 8)){ clearTimeout(t); t = null; } };
     const end = () => { if(t){ clearTimeout(t); t = null; } };
     el.addEventListener('touchstart', start, {passive:true}); el.addEventListener('touchmove', move, {passive:true}); el.addEventListener('touchend', end);
@@ -354,8 +356,18 @@ function bindLongPress(){
     el.addEventListener('click', e => { if(el.dataset.lp || MOVE || OFFMODE){ e.preventDefault(); delete el.dataset.lp; } else if(el.tagName !== 'A'){ toast('作成前の候補です。長押しで日付を動かせます'); } });
   });
 }
+/* 移動先をタップしたら、すぐには動かさず確認を出す */
+function askMove(day){
+  const all = [...LIST, ...PLANNED];
+  const src = all.find(p => p.id === MOVE.id);
+  if(src && src.scheduled_at && dayKey(new Date(src.scheduled_at)) === day){ toast('同じ日です。別の日をタップしてください'); return; }
+  const other = all.find(p => p.id !== MOVE.id && !isPub(p) && p.scheduled_at && dayKey(new Date(p.scheduled_at)) === day);
+  CONFIRM = {id: MOVE.id, title: MOVE.title, day, other: other ? {title: other.title} : null};
+  scheduleView(SCHED_YM);
+  window.scrollTo({top: 0, behavior: 'smooth'});
+}
 async function moveTo(day){
-  const mv = MOVE; MOVE = null;
+  const mv = MOVE; MOVE = null; CONFIRM = null;
   try {
     if(PV){
       const all = [...LIST, ...PLANNED]; const src = all.find(p => p.id === mv.id);
@@ -591,10 +603,11 @@ document.addEventListener('click', e => {
   const pk = e.target.closest('[data-pick]'); if(pk){ pick(pk); return; }
   const st = e.target.closest('[data-settime]'); if(st){ setTime(st); return; }
   if(e.target.closest('[data-noconsult]')){ e.preventDefault(); toast('相談先のリンクがまだ設定されていません'); return; }
-  if(e.target.closest('[data-mvcancel]')){ MOVE = null; scheduleView(SCHED_YM); return; }
+  if(e.target.closest('[data-mvcancel]')){ MOVE = null; CONFIRM = null; scheduleView(SCHED_YM); return; }
+  if(e.target.closest('[data-cfok]')){ if(CONFIRM){ const d = CONFIRM.day; moveTo(d); } return; }
   const om = e.target.closest('[data-offmode]'); if(om){ OFFMODE = om.dataset.offmode === '1'; MOVE = null; scheduleView(SCHED_YM); return; }
   const dc = e.target.closest('[data-day]');
-  if(dc && (MOVE || OFFMODE) && document.body.contains(dc)){ e.preventDefault(); if(MOVE) moveTo(dc.dataset.day); else toggleOff(dc.dataset.day); return; }
+  if(dc && (MOVE || OFFMODE) && document.body.contains(dc)){ e.preventDefault(); if(CONFIRM) return; if(MOVE) askMove(dc.dataset.day); else toggleOff(dc.dataset.day); return; }
   const an = e.target.closest('[data-send]'); if(an){ answerTask(an); return; }
   const ct = e.target.closest('[data-copytask]'); if(ct){ const t = TASKS.find(x => x.id === ct.dataset.copytask); if(t) copyText(t.copy_text, '文章'); return; }
   if(e.target.closest('#pon')){ enablePush(); return; }
