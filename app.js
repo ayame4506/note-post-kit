@@ -353,8 +353,15 @@ function splitTags(mdText, extra){
   if(!tags.length && Array.isArray(extra)) tags = extra.map(t => String(t).startsWith('#') ? String(t) : '#' + t);
   return {body: lines.join('\n').replace(/\s+$/, '') + '\n', tags};
 }
-/* X投稿文：公開済みで記事URLがわかっていれば（noteのURL）を実際のURLに置き換える */
-const xText = p => p.published_url ? String(p.x_text || '').split(URL_MARK).join(p.published_url) : String(p.x_text || '');
+/* X投稿文（本人の方針 2026/12/1）：noteのURLは入れない。本文は「。」ごとに改行し、空行を1行あけて最後にハッシュタグ */
+function xText(p){
+  let t = String(p.x_text || '').split(URL_MARK).join('').replace(/\r/g, '');
+  const lines = t.split('\n').map(l => l.trim());
+  const tags = [];
+  while(lines.length && (lines[lines.length - 1] === '' || /^(#[^\s#]+\s*)+$/.test(lines[lines.length - 1]))){ const l = lines.pop(); if(l) tags.unshift(...l.split(/\s+/)); }
+  const body = lines.join('\n').replace(/。(?!\n)/g, '。\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return tags.length ? body + '\n\n' + tags.join(' ') : body;
+}
 async function postView(id){
   const got = await getPost(id); if(!got){ $app.innerHTML = empty('記事が見つかりません'); return; }
   const p = {...(LIST.find(x => x.id === id) || {}), ...got};
@@ -392,12 +399,12 @@ async function postView(id){
         : empty('ハッシュタグはありません'))}
     </div>
     <div id="pane-x" role="tabpanel" hidden>
-      ${sec('X投稿文', p.x_text ? cbtn('x') : '', p.x_text ? `<p class="box xt" id="xt"></p><p class="hint">${p.published_url ? '（noteのURL）を公開した記事のURLに置き換えてあります。' : '公開後、黄色の（noteのURL）を記事のURLに置き換えて投稿してください。'}</p>` : empty('X投稿文はまだありません'))}
+      ${sec('X投稿文', p.x_text ? cbtn('x') : '', p.x_text ? `<p class="box xt" id="xt"></p>` : empty('X投稿文はまだありません'))}
       ${p.published_url ? sec('公開した記事', '', `<a class="lnk" href="${esc(p.published_url)}" target="_blank" rel="noopener">${IC.ext}noteで記事を開く</a>`) : ''}
     </div>`;
   document.getElementById('raw').value = sp.body;
   const xe = document.getElementById('xt');
-  if(xe) xe.innerHTML = p.published_url ? esc(xt) : esc(xt).split(esc(URL_MARK)).join('<mark>' + esc(URL_MARK) + '</mark>');
+  if(xe) xe.textContent = xt;
   // 本文が短ければ「全文を表示」は出さない
   const clip = document.getElementById('clip'), more = document.getElementById('more');
   requestAnimationFrame(() => { if(clip.scrollHeight <= clip.clientHeight + 8){ clip.classList.add('open'); more.hidden = true; } });
@@ -411,9 +418,12 @@ function setTab(tab){
   document.getElementById('pane-x').hidden = tab !== 'x';
   // 画面下に固定する操作（スクロール位置に関係なく押せる）
   if(tab === 'note'){
-    const noteUrl = isPub(p) && p.published_url ? p.published_url : NOTE_NEW;
-    $bar.innerHTML = `<button type="button" data-act="tags" ${CUR.tags.length ? '' : 'disabled'}>${IC.copy}タグをコピー</button>
-      <a class="btn" href="${esc(noteUrl)}" target="_blank" rel="noopener">${IC.ext}${isPub(p) ? 'noteで見る' : 'noteを開く'}</a>`;
+    // 投稿に使う4つを並べる（スクロールしなくても押せる）
+    $bar.innerHTML = `<div class="acts4">
+      <button type="button" data-act="image" ${CUR.header ? '' : 'disabled'}>${IC.dl}<span>画像を保存</span></button>
+      <button type="button" data-act="title">${IC.copy}<span>タイトル</span></button>
+      <button type="button" data-act="body">${IC.copy}<span>本文</span></button>
+      <button type="button" data-act="tags" ${CUR.tags.length ? '' : 'disabled'}>${IC.copy}<span>タグ</span></button></div>`;
   } else {
     const intent = 'https://x.com/intent/post?text=' + encodeURIComponent(xText(p));
     $bar.innerHTML = `<button type="button" data-act="x" ${p.x_text ? '' : 'disabled'}>${IC.copy}投稿文をコピー</button>

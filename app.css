@@ -289,3 +289,11 @@ div.pushbox button{flex:1 1 auto;min-height:46px;background:var(--card);color:va
 .ngroup .nrows .r,.ngroup .nrows .r.seen{width:100%;box-sizing:border-box}
 .ngroup .nrows .r.seen .tt b{font-weight:700;color:var(--ink)}
 .ngroup .nrows .rl{min-height:78px}
+/* 記事画面の下の操作：画像・タイトル・本文・タグを横に4つ並べる */
+.acts4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:100%}
+.acts4 button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;padding:6px 2px;font-size:12px;font-weight:800;line-height:1.2}
+.acts4 button svg{width:20px;height:20px}
+.acts4 button:disabled{opacity:.4}
+.box.xt{white-space:pre-wrap}
+.bar .acts4{grid-column:1/-1}
+.bar .acts4 button{min-height:56px;font-size:12px}
