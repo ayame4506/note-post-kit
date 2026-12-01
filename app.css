@@ -297,3 +297,28 @@ div.pushbox button{flex:1 1 auto;min-height:46px;background:var(--card);color:va
 .box.xt{white-space:pre-wrap}
 .bar .acts4{grid-column:1/-1}
 .bar .acts4 button{min-height:56px;font-size:12px}
+/* 相談ボタン */
+.consult{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border:1px solid var(--ac);border-radius:12px;color:var(--ac);font-weight:800;text-decoration:none;background:var(--card)}
+.consult svg{width:20px;height:20px}
+.consult.top{margin:0 2px 12px}
+/* スケジュール：候補・本人が決めた日・休み・動かす */
+.cal .ev{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.cal .ev svg{width:10px;height:10px;vertical-align:-1px;margin-right:1px}
+.cal .ev.cand{background:transparent;border:1px dashed var(--mute);color:var(--mute)}
+.cal .ev.lock{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.cal .ev.moving{outline:2px solid var(--or);outline-offset:1px}
+.cal .c.off{background:repeating-linear-gradient(135deg,transparent 0 6px,rgba(127,127,127,.12) 6px 8px)}
+.cal .c .offl{display:block;font-size:10px;font-weight:800;color:var(--mute)}
+.cal .c.pick{cursor:pointer}
+.cal .c.pick:active{background:var(--acweak,rgba(31,107,107,.12))}
+.legend i.cand{background:transparent;border:1px dashed var(--mute)}
+.legend svg{width:12px;height:12px;vertical-align:-2px}
+.mvbar{display:flex;align-items:center;gap:8px;margin:2px 0 8px;padding:8px 10px;border-radius:10px;background:var(--orweak);color:var(--or);font-weight:800;font-size:13px}
+.mvbar.off{background:var(--gyweak);color:var(--ink)}
+.mvbar span{flex:1}
+.mvbar svg{width:16px;height:16px}
+.chip.cand{background:transparent;border:1px dashed var(--mute);color:var(--mute)}
+.chip.lock{background:var(--gyweak);color:var(--ink);margin-left:6px}
+.tpick{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--mute)}
+.tpick label{display:flex;align-items:center;gap:8px}
+.tpick input{font:inherit;font-size:16px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}

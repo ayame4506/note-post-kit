@@ -45,6 +45,14 @@ async function syncPublished(): Promise<number> {
   return n;
 }
 
+/* スケジュール用：作成前の候補（タイトルと日時だけ）と休みの日 */
+async function planExtras() {
+  const planned = await sql`select id, title, magazine_id, series, status, scheduled_at, locked_by_owner from public.posts where status = 'candidate' and scheduled_at is not null order by scheduled_at`;
+  const days_off = (await sql`select to_char(day, 'YYYY-MM-DD') as day from public.day_off where day >= (now() at time zone 'Asia/Tokyo')::date - 62 order by day`).map((r) => r.day);
+  return { planned, days_off };
+}
+const DAY = /^\d{4}-\d{2}-\d{2}$/, UUID = /^[0-9a-f-]{36}$/, HM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 async function openTasks() {
   return await sql`select id, kind, title, detail, body, copy_text, links, options, recommended, reason, due_at, deadline_at, source_ref, post_id, created_at, seen_at from public.owner_tasks where status = 'open' and kind <> 'post' order by coalesce(due_at, deadline_at) nulls last, created_at`;
 }
@@ -63,7 +71,7 @@ Deno.serve(async (req) => {
     let synced = 0;
     try { synced = await syncPublished(); } catch (_) { /* RSSが読めなくても一覧は返す */ }
     const magazines = await sql`select id, name, description, color, sort from public.magazines order by sort`;
-    const posts = await sql`select id, title, magazine_id, series, status, scheduled_at, published_at, published_url from public.posts where status = any(${SHOWN}) order by scheduled_at nulls last`;
+    const posts = await sql`select id, title, magazine_id, series, status, scheduled_at, published_at, published_url, locked_by_owner from public.posts where status = any(${SHOWN}) order by scheduled_at nulls last`;
     // 一覧用の小さな見出し画像（署名付きURL・1時間）
     const ids = posts.map((p) => p.id);
     const heads = ids.length ? await sql`select distinct on (post_id) post_id, storage_path from public.post_images where kind = 'header' and post_id = any(${ids}) order by post_id, sort, created_at desc` : [];
@@ -79,10 +87,10 @@ Deno.serve(async (req) => {
     // 朝の記事：今日（日本時間）のページ。まだなら null（画面は「準備中」）
     // day は文字列（YYYY-MM-DD）で返す（postgres.js は date 型を Date にしてしまい、画面の日付比較が外れるため）
     const [morning] = await sql`select day::text as day, url, count from public.daily_links where day = (now() at time zone 'Asia/Tokyo')::date`;
-    return json(req, { magazines, posts, synced, tasks, morning: morning ?? null });
+    return json(req, { magazines, posts, synced, tasks, morning: morning ?? null, ...(await planExtras()) });
   }
   if (body.op === "post" && typeof body.id === "string" && /^[0-9a-f-]{36}$/.test(body.id)) {
-    const rows = await sql`select id, title, magazine_id, series, status, scheduled_at, published_at, published_url, body_md, x_text, hashtags from public.posts where id = ${body.id} and status = any(${SHOWN})`;
+    const rows = await sql`select id, title, magazine_id, series, status, scheduled_at, published_at, published_url, body_md, x_text, hashtags, locked_by_owner from public.posts where id = ${body.id} and status = any(${SHOWN})`;
     if (!rows.length) return json(req, { post: null });
     const imgs = await sql`select storage_path, file_name, kind, alt, sort from public.post_images where post_id = ${body.id} order by sort`;
     const post_images = [];
@@ -110,6 +118,50 @@ Deno.serve(async (req) => {
   if (body.op === "seen" && typeof body.id === "string" && /^[0-9a-f-]{36}$/.test(body.id)) {
     await sql`update public.owner_tasks set seen_at = now() where id = ${body.id} and status = 'open' and seen_at is null`;
     return json(req, { ok: true, tasks: await openTasks() });
+  }
+  // スケジュールの入れ替え：記事を別の日へ。移動先に未公開の記事があれば2本の日付を入れ替える。時刻はそれぞれ元のまま。動かした記事には「本人が決めた日」の印
+  if (body.op === "move" && typeof body.id === "string" && UUID.test(body.id) && DAY.test(String(body.day))) {
+    try {
+      const res = await sql.begin(async (tx) => {
+        await tx`select set_config('kit.owner_move', 'on', true)`;
+        const [src] = await tx`select id, title, status, scheduled_at, (scheduled_at at time zone 'Asia/Tokyo')::date::text as day, coalesce(to_char(scheduled_at at time zone 'Asia/Tokyo', 'HH24:MI'), '21:00') as hm from public.posts where id = ${body.id} for update`;
+        if (!src) throw new Error("記事が見つかりません");
+        if (!["candidate", "draft", "ready"].includes(src.status)) throw new Error("公開済みの記事は動かせません");
+        if (src.day === body.day) return { moved: 0 };
+        const off = await tx`select 1 from public.day_off where day = ${body.day}::date`;
+        if (off.length) throw new Error("その日は「休み」です");
+        const pub = await tx`select 1 from public.posts where status = 'published' and (coalesce(published_at, scheduled_at) at time zone 'Asia/Tokyo')::date = ${body.day}::date`;
+        if (pub.length) throw new Error("その日はすでに公開済みの記事があります");
+        const others = await tx`select id, coalesce(to_char(scheduled_at at time zone 'Asia/Tokyo', 'HH24:MI'), '21:00') as hm from public.posts where id <> ${body.id} and status in ('candidate','draft','ready') and (scheduled_at at time zone 'Asia/Tokyo')::date = ${body.day}::date for update`;
+        await tx`update public.posts set scheduled_at = ((${body.day}::text || ' ' || ${src.hm}::text)::timestamp at time zone 'Asia/Tokyo'), locked_by_owner = true, notified_at = null where id = ${body.id}`;
+        for (const o of others) {
+          if (src.day) await tx`update public.posts set scheduled_at = ((${src.day}::text || ' ' || ${o.hm}::text)::timestamp at time zone 'Asia/Tokyo'), locked_by_owner = true, notified_at = null where id = ${o.id}`;
+          else await tx`update public.posts set scheduled_at = null, locked_by_owner = true, notified_at = null where id = ${o.id}`;
+        }
+        return { moved: 1, swapped: others.length };
+      });
+      return json(req, { ok: true, ...res });
+    } catch (e) { return json(req, { ok: false, error: String((e as Error).message).slice(0, 120) }); }
+  }
+  // 時刻だけ変える（日付はそのまま）。本人が決めた日の印を付ける
+  if (body.op === "settime" && typeof body.id === "string" && UUID.test(body.id) && HM.test(String(body.time))) {
+    try {
+      await sql.begin(async (tx) => {
+        await tx`select set_config('kit.owner_move', 'on', true)`;
+        const r = await tx`update public.posts set scheduled_at = (((scheduled_at at time zone 'Asia/Tokyo')::date::text || ' ' || ${body.time}::text)::timestamp at time zone 'Asia/Tokyo'), locked_by_owner = true, notified_at = null where id = ${body.id} and status in ('candidate','draft','ready') and scheduled_at is not null returning id`;
+        if (!r.length) throw new Error("公開済み、または日付が決まっていない記事です");
+      });
+      return json(req, { ok: true });
+    } catch (e) { return json(req, { ok: false, error: String((e as Error).message).slice(0, 120) }); }
+  }
+  // 「休み」の印を付ける・外す。予定が入っている日には付けない
+  if (body.op === "dayoff" && DAY.test(String(body.day))) {
+    if (body.off) {
+      const busy = await sql`select title from public.posts where status in ('candidate','draft','ready') and (scheduled_at at time zone 'Asia/Tokyo')::date = ${body.day}::date limit 1`;
+      if (busy.length) return json(req, { ok: false, error: "予定が入っています。先に記事を別の日へ動かしてください" });
+      await sql`insert into public.day_off (day) values (${body.day}::date) on conflict (day) do nothing`;
+    } else await sql`delete from public.day_off where day = ${body.day}::date`;
+    return json(req, { ok: true, ...(await planExtras()) });
   }
   // 通知の登録・解除（ブラウザの PushSubscription をそのまま受け取る）
   if (body.op === "subscribe" && body.sub && typeof body.sub.endpoint === "string" && /^https:\/\//.test(body.sub.endpoint)) {

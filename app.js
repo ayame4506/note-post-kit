@@ -33,7 +33,9 @@ const IC = {
   prev:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
   sun:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>',
   bell:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20.5a2 2 0 004 0"/></svg>',
-  next:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>'
+  next:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+  chat:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1 1 0 011 1v9a1 1 0 01-1 1h-8l-4 3.5V16H5a1 1 0 01-1-1V6a1 1 0 011-1zM8 9.5h8M8 12.5h5"/></svg>',
+  pin:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 5 3 3v1.5H7V12l3-3zM12 13.5V20"/></svg>'
 };
 
 /* ---------- 日付（日本時間） ---------- */
@@ -64,11 +66,11 @@ async function call(body){
   return r.json();
 }
 /* データ：一覧は軽い項目だけ（開くたびにRSSで公開判定）、詳細は開いた記事の本文と画像だけを読む */
-let LIST = null, MAGS = null, TASKS = [], MORNING = null;
+let LIST = null, MAGS = null, TASKS = [], MORNING = null, PLANNED = [], DAYS_OFF = [];
 async function load(){
   if(LIST) return;
-  if(PV){ MAGS = PV.magazines; TASKS = PV.tasks || []; MORNING = PV.morning || null; LIST = PV.posts.map(({body_md, x_text, post_images, ...p}) => ({...p, thumb: (post_images || []).filter(i => i.kind === 'header').map(i => PV.images[i.storage_path])[0] || null})); return; }
-  const j = await call({op:'list'}); MAGS = j.magazines; LIST = j.posts; TASKS = j.tasks || []; MORNING = j.morning || null;
+  if(PV){ MAGS = PV.magazines; TASKS = PV.tasks || []; MORNING = PV.morning || null; PLANNED = PV.planned || []; DAYS_OFF = PV.days_off || []; LIST = PV.posts.map(({body_md, x_text, post_images, ...p}) => ({...p, thumb: (post_images || []).filter(i => i.kind === 'header').map(i => PV.images[i.storage_path])[0] || null})); return; }
+  const j = await call({op:'list'}); MAGS = j.magazines; LIST = j.posts; TASKS = j.tasks || []; MORNING = j.morning || null; PLANNED = j.planned || []; DAYS_OFF = j.days_off || [];
 }
 /* 🔔とアイコンの件数バッジ＝まだ開いていない通知の件数（開いたら減る。返事をするまでは一覧に残る） */
 const unread = () => TASKS.filter(t => !t.seen_at);
@@ -126,6 +128,9 @@ function homeView(){
     ${panel('最近の公開記事', recent.length ? rows(recent, {label:true, ext:true, noChip:true}) : empty('公開済みの記事はありません'), '<a class="more" href="#list-published">すべて見る' + IC.chev + '</a>')}`;
 }
 
+/* 「管理チャットで相談する」：Claudeアプリの note運用プロジェクトのチャットを開く（行き先は config.js の consultUrl） */
+const consultBtn = (cls = '') => `<a class="consult ${cls}" ${C.consultUrl ? `href="${esc(C.consultUrl)}" target="_blank" rel="noopener"` : 'href="#" data-noconsult="1"'}>${IC.chat}管理チャットで相談する</a>`;
+
 /* ---------- 通知ページ：判断／応募・締切／依頼／お知らせ ---------- */
 const CATS = [['decision','判断'],['deadline','応募・締切'],['request','依頼'],['notice','お知らせ']];
 const catOf = t => t.kind === 'screenshot' ? 'request' : t.kind;
@@ -153,6 +158,7 @@ function notifyView(){
   };
   const un = TASKS.filter(t => !t.seen_at), wait = TASKS.filter(t => t.seen_at);
   $app.innerHTML = `<div class="ptrow"><h1 class="pt">${IC.bell}通知 <small>${un.length ? '未読' + un.length + '件／' : ''}返事待ち${TASKS.length}件</small></h1>${pushSwitch()}</div>
+    ${consultBtn('top')}
     ${TASKS.length ? group('未読', un, '') + group('返事待ち', wait, '') : empty('いまはありません')}
     ${pushArea()}`;
 }
@@ -181,6 +187,7 @@ function notifyDetail(id){
     ${t.copy_text ? `<section class="sec"><div class="sh"><h2>コピーして使う</h2><button type="button" class="mini" data-copytask="${esc(t.id)}">${IC.copy}コピー</button></div><p class="box ntext">${esc(t.copy_text)}</p></section>` : ''}
     ${links.length ? `<section class="sec"><div class="sh"><h2>関連リンク</h2></div><ul class="links">${links.map(l => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${IC.ext}<span>${esc(l.title || l.url)}</span></a></li>`).join('')}</ul></section>` : ''}
     ${t.recommended ? `<section class="sec rec2"><div class="sh"><h2>おすすめ：${esc(t.recommended)}</h2></div>${t.reason ? `<p class="ntext">${esc(t.reason)}</p>` : ''}</section>` : ''}
+    ${k === 'decision' || k === 'notice' ? `<section class="sec">${consultBtn()}<p class="hint">返事の前に相談したいときに。Claudeアプリの note運用プロジェクトが開きます。</p></section>` : ''}
     <section class="sec reply"><div class="sh"><h2>返事</h2></div>
       ${act}
       <p class="step">② コメント（任意）</p>
@@ -288,34 +295,101 @@ async function checkPush(){
 function refreshHome(){ const v = location.hash.replace(/^#/, '').split('&')[0]; if(v === 'notify') notifyView(); }
 
 /* ---------- スケジュール：月間カレンダー ---------- */
+/* スケジュールの操作：記事を長押し→動かす先の日をタップ（先に記事があれば入れ替え）。「休みの日を設定」中は日付をタップで休みの印 */
+let MOVE = null, OFFMODE = false, SCHED_YM = '';
 function scheduleView(arg){
   const now = dayKey(new Date());
   const ym = /^\d{4}-\d{2}$/.test(arg) ? arg : now.slice(0, 7);
+  SCHED_YM = ym;
   const [y, m] = ym.split('-').map(Number);
   const shift = n => { const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
-  const inMonth = LIST.filter(p => when(p) && dayKey(new Date(when(p))).slice(0, 7) === ym).sort((a, b) => ts(when(a)) - ts(when(b)));
+  const all = [...LIST, ...PLANNED.map(p => ({...p, planned:true}))];
+  const inMonth = all.filter(p => when(p) && dayKey(new Date(when(p))).slice(0, 7) === ym).sort((a, b) => ts(when(a)) - ts(when(b)));
   const byDay = {};
   for(const p of inMonth){ const k = dayKey(new Date(when(p))); (byDay[k] = byDay[k] || []).push(p); }
   const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;   // 月曜はじまり
+  const chipOf = p => {
+    const cls = `ev ${isPub(p) ? 'pub' : p.planned ? 'cand' : p.status}${p.locked_by_owner ? ' lock' : ''}${MOVE && MOVE.id === p.id ? ' moving' : ''}`;
+    const inner = `${p.locked_by_owner ? IC.pin : ''}${esc(SHORT[p.magazine_id] || '記事')}`;
+    const mv = isPub(p) ? '' : `data-mv="${esc(p.id)}" data-mt="${esc(p.title)}"`;
+    return p.planned ? `<span class="${cls}" ${mv} title="${esc(p.title)}（作成前の候補）">${inner}</span>`
+      : `<a class="${cls}" href="#post-${esc(p.id)}" ${mv} title="${esc(p.title)}">${inner}</a>`;
+  };
   let cells = '';
   for(let i = 0; i < lead; i++) cells += '<div class="c out"></div>';
   for(let d = 1; d <= days; d++){
     const k = ym + '-' + String(d).padStart(2, '0'), w = (lead + d - 1) % 7;
-    const ps = byDay[k] || [];
-    cells += `<div class="c ${w === 5 ? 'sat' : w === 6 ? 'sun' : ''} ${k === now ? 'today' : ''}"><span class="n">${d}</span>${ps.map(p => `<a class="ev ${isPub(p) ? 'pub' : p.status}" href="#post-${esc(p.id)}" title="${esc(p.title)}">${esc(SHORT[p.magazine_id] || '記事')}</a>`).join('')}</div>`;
+    const ps = byDay[k] || [], off = DAYS_OFF.includes(k);
+    cells += `<div class="c ${w === 5 ? 'sat' : w === 6 ? 'sun' : ''} ${k === now ? 'today' : ''} ${off ? 'off' : ''} ${MOVE || OFFMODE ? 'pick' : ''}" data-day="${k}"><span class="n">${d}</span>${off ? '<span class="offl">休み</span>' : ''}${ps.map(chipOf).join('')}</div>`;
   }
   const tail = (7 - (lead + days) % 7) % 7;
   for(let i = 0; i < tail; i++) cells += '<div class="c out"></div>';
+  const banner = MOVE ? `<div class="mvbar">${IC.cal}<span>「${esc(MOVE.title.replace(/^【候補】/, ''))}」を動かす日をタップ</span><button type="button" class="mini" data-mvcancel="1">やめる</button></div>`
+    : OFFMODE ? `<div class="mvbar off">${IC.cal}<span>休みにする日（外す日）をタップ</span><button type="button" class="mini" data-offmode="0">終わる</button></div>` : '';
   $app.innerHTML = `<h1 class="pt">${IC.cal}投稿スケジュール</h1>
     <section class="panel cal">
+      ${banner}
       <div class="mnav"><button type="button" class="ib" data-ym="${shift(-1)}" aria-label="前の月">${IC.prev}</button><b>${y}年${m}月</b><button type="button" class="ib" data-ym="${shift(1)}" aria-label="次の月">${IC.next}</button></div>
       <div class="grid wk">${['月','火','水','木','金','土','日'].map((s, i) => `<span class="${i === 5 ? 'sat' : i === 6 ? 'sun' : ''}">${s}</span>`).join('')}</div>
       <div class="grid days">${cells}</div>
-      <p class="legend"><span><i class="ready"></i>公開予定（準備完了）</span><span><i class="draft"></i>作成中</span><span><i class="pub"></i>公開済み</span></p>
+      <p class="legend"><span><i class="ready"></i>準備完了</span><span><i class="draft"></i>作成中</span><span><i class="cand"></i>作成前の候補</span><span><i class="pub"></i>公開済み</span><span>${IC.pin}本人が決めた日</span></p>
+      <p class="hint">記事を長押しすると、別の日へ動かせます（先に記事がある日なら入れ替え。時刻はそのまま）。</p>
+      ${OFFMODE ? '' : `<button type="button" class="ghost wide" data-offmode="1">休みの日を設定する</button>`}
     </section>
-    ${panel(`${m}月の投稿 <small>${inMonth.length}件</small>`, inMonth.length ? rows(inMonth, {label:true}) : empty('この月の投稿はありません'))}
+    ${panel(`${m}月の投稿 <small>${inMonth.length}件</small>`, inMonth.length ? rows(inMonth.filter(p => !p.planned), {label:true}) + (inMonth.some(p => p.planned) ? `<ul class="rows">${inMonth.filter(p => p.planned).map(p => `<li class="r"><span class="rl"><span class="d"><span class="dk">予定</span>${esc(md(p.scheduled_at))}</span><span class="tt"><b>${esc(p.title.replace(/^【候補】/, ''))}</b><span class="meta"><span class="chip cand">作成前の候補</span>${p.locked_by_owner ? '<span class="chip lock">本人が決めた日</span>' : ''}</span></span></span></li>`).join('')}</ul>` : '') : empty('この月の投稿はありません'))}
     ${ym !== now.slice(0, 7) ? `<button type="button" class="ghost wide" data-ym="${now.slice(0, 7)}">今月に戻る</button>` : ''}`;
+  bindLongPress();
+}
+/* 記事の長押し（約0.5秒）で「動かす」状態にする。指が動いたら（スクロール）取り消し */
+function bindLongPress(){
+  $app.querySelectorAll('[data-mv]').forEach(el => {
+    let t = null, sx = 0, sy = 0;
+    const start = e => { const pt = e.touches ? e.touches[0] : e; sx = pt.clientX; sy = pt.clientY; t = setTimeout(() => { t = null; el.dataset.lp = '1'; MOVE = {id: el.dataset.mv, title: el.dataset.mt}; OFFMODE = false; if(navigator.vibrate) navigator.vibrate(15); scheduleView(SCHED_YM); }, 480); };
+    const move = e => { const pt = e.touches ? e.touches[0] : e; if(t && (Math.abs(pt.clientX - sx) > 8 || Math.abs(pt.clientY - sy) > 8)){ clearTimeout(t); t = null; } };
+    const end = () => { if(t){ clearTimeout(t); t = null; } };
+    el.addEventListener('touchstart', start, {passive:true}); el.addEventListener('touchmove', move, {passive:true}); el.addEventListener('touchend', end);
+    el.addEventListener('mousedown', start); el.addEventListener('mousemove', move); el.addEventListener('mouseup', end); el.addEventListener('mouseleave', end);
+    el.addEventListener('contextmenu', e => e.preventDefault());
+    el.addEventListener('click', e => { if(el.dataset.lp || MOVE || OFFMODE){ e.preventDefault(); delete el.dataset.lp; } else if(el.tagName !== 'A'){ toast('作成前の候補です。長押しで日付を動かせます'); } });
+  });
+}
+async function moveTo(day){
+  const mv = MOVE; MOVE = null;
+  try {
+    if(PV){
+      const all = [...LIST, ...PLANNED]; const src = all.find(p => p.id === mv.id);
+      const hm = s => s ? s.slice(10) : 'T12:00:00.000Z';
+      const old = src.scheduled_at; const others = all.filter(p => p !== src && !isPub(p) && p.scheduled_at && dayKey(new Date(p.scheduled_at)) === day);
+      src.scheduled_at = day + hm(old); src.locked_by_owner = true;
+      for(const o of others){ o.scheduled_at = old ? old.slice(0, 10) + hm(o.scheduled_at) : null; o.locked_by_owner = true; }
+      toast(others.length ? '入れ替えました' : '動かしました');
+    } else {
+      const r = await call({op:'move', id: mv.id, day});
+      if(r.ok === false){ toast(r.error || '動かせませんでした', true); }
+      else { toast(r.swapped ? '入れ替えました' : r.moved ? '動かしました' : '同じ日です'); LIST = null; await load(); }
+    }
+  } catch(e){ toast('動かせませんでした（' + e.message + '）', true); }
+  scheduleView(SCHED_YM);
+}
+/* 記事画面で時刻だけ変える（日付はそのまま。本人が決めた日の印が付く） */
+async function setTime(btn){
+  const v = (document.getElementById('tval') || {}).value || '';
+  if(!/^\d{2}:\d{2}$/.test(v)){ toast('時刻を選んでください', true); return; }
+  btn.disabled = true;
+  try {
+    if(!PV){ const r = await call({op:'settime', id: btn.dataset.settime, time: v}); if(r.ok === false){ toast(r.error || '変えられませんでした', true); btn.disabled = false; return; } }
+    toast('公開予定を ' + v + ' にしました'); LIST = null; route();
+  } catch(e){ btn.disabled = false; toast('変えられませんでした（' + e.message + '）', true); }
+}
+async function toggleOff(day){
+  const on = !DAYS_OFF.includes(day);
+  try {
+    if(PV){ if(on && [...LIST, ...PLANNED].some(p => !isPub(p) && p.scheduled_at && dayKey(new Date(p.scheduled_at)) === day)){ toast('予定が入っています。先に記事を別の日へ動かしてください', true); return; } DAYS_OFF = on ? [...DAYS_OFF, day] : DAYS_OFF.filter(d => d !== day); }
+    else { const r = await call({op:'dayoff', day, off:on}); if(r.ok === false){ toast(r.error || '変えられませんでした', true); return; } DAYS_OFF = r.days_off || DAYS_OFF; }
+    toast(on ? '休みにしました' : '休みを外しました');
+  } catch(e){ toast('変えられませんでした（' + e.message + '）', true); }
+  scheduleView(SCHED_YM);
 }
 
 /* ---------- 記事一覧：全記事・絞り込み ---------- */
@@ -376,7 +450,7 @@ async function postView(id){
   const m = magName(p.magazine_id);
   const dates = isPub(p)
     ? `<p class="when">${IC.check}公開日：${esc(p.published_at ? mdt(p.published_at) : '不明')}</p>${p.scheduled_at && p.published_at && dayKey(new Date(p.scheduled_at)) !== dayKey(new Date(p.published_at)) ? `<p class="when sub">${IC.cal}公開予定だった日：${esc(mdt(p.scheduled_at))}</p>` : ''}`
-    : `<p class="when">${IC.cal}公開予定：${esc(p.scheduled_at ? mdt(p.scheduled_at) : '未定')}</p>`;
+    : `<p class="when">${IC.cal}公開予定：${esc(p.scheduled_at ? mdt(p.scheduled_at) : '未定')}${p.locked_by_owner ? '<span class="chip lock">本人が決めた日</span>' : ''}</p>${p.scheduled_at ? `<div class="tpick"><label>時刻を変える<input type="time" id="tval" value="${esc(fmtTime.format(new Date(p.scheduled_at)))}" step="300"></label><button type="button" class="mini" data-settime="${esc(p.id)}">変える</button></div>` : ''}`;
   const sec = (title, btn, body) => `<section class="sec"><div class="sh"><h2>${title}</h2>${btn || ''}</div>${body}</section>`;
   const cbtn = (act, label = 'コピー') => `<button type="button" class="mini" data-act="${act}">${IC.copy}${label}</button>`;
   const xt = xText(p);
@@ -515,6 +589,12 @@ async function saveImage(){
 }
 document.addEventListener('click', e => {
   const pk = e.target.closest('[data-pick]'); if(pk){ pick(pk); return; }
+  const st = e.target.closest('[data-settime]'); if(st){ setTime(st); return; }
+  if(e.target.closest('[data-noconsult]')){ e.preventDefault(); toast('相談先のリンクがまだ設定されていません'); return; }
+  if(e.target.closest('[data-mvcancel]')){ MOVE = null; scheduleView(SCHED_YM); return; }
+  const om = e.target.closest('[data-offmode]'); if(om){ OFFMODE = om.dataset.offmode === '1'; MOVE = null; scheduleView(SCHED_YM); return; }
+  const dc = e.target.closest('[data-day]');
+  if(dc && (MOVE || OFFMODE) && document.body.contains(dc)){ e.preventDefault(); if(MOVE) moveTo(dc.dataset.day); else toggleOff(dc.dataset.day); return; }
   const an = e.target.closest('[data-send]'); if(an){ answerTask(an); return; }
   const ct = e.target.closest('[data-copytask]'); if(ct){ const t = TASKS.find(x => x.id === ct.dataset.copytask); if(t) copyText(t.copy_text, '文章'); return; }
   if(e.target.closest('#pon')){ enablePush(); return; }
