@@ -326,3 +326,38 @@ div.pushbox button{flex:1 1 auto;min-height:46px;background:var(--card);color:va
 .mvbar.cf b{color:var(--or)}
 .mvbar .cfb{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .mvbar .cfb button{min-height:44px}
+/* 下から出る操作の画面 */
+body.noscroll{overflow:hidden}
+.sheet{position:fixed;inset:0;z-index:20}
+.sheet .sbg{position:absolute;inset:0;background:rgba(0,0,0,.35);opacity:0;transition:opacity .18s}
+.sheet .spane{position:absolute;left:0;right:0;bottom:0;max-height:82vh;overflow:auto;background:var(--bg,#f3f5f4);border-radius:18px 18px 0 0;padding:6px 16px calc(16px + env(safe-area-inset-bottom));transform:translateY(100%);transition:transform .2s ease-out;-webkit-overflow-scrolling:touch}
+.sheet.on .sbg{opacity:1}.sheet.on .spane{transform:none}
+@media (min-width:760px){.sheet .spane{left:50%;right:auto;width:560px;margin-left:-280px}}
+.sgrip{width:40px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 8px}
+.shd{display:flex;align-items:flex-start;gap:8px;margin-bottom:6px}
+.shd .sht{flex:1;min-width:0}.shd b{display:block;font-size:17px;line-height:1.4}
+.shd small{display:block;color:var(--mute);font-weight:600;font-size:12px}
+.shd .ib{flex:none}
+.smeta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 10px}
+.sacts{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.sacts.two{display:grid;grid-template-columns:1fr 1fr}
+.sacts .btn,.sacts button{min-height:50px;display:flex;align-items:center;justify-content:center;gap:8px}
+.sacts svg{width:18px;height:18px}
+.sacts .tpick{justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:0}
+.dlist{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.drow{width:100%;display:flex;align-items:center;gap:10px;min-height:50px;padding:6px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);text-align:left;font:inherit;font-weight:600}
+.drow.dis{opacity:.5}
+.drow.m1{margin-top:8px}
+.drow .dd{flex:none;width:6.2em;font-weight:800;font-size:14px}
+.drow .dd.sat{color:var(--sat)}.drow .dd.sun{color:var(--sun)}
+.drow .dt{flex:1;font-size:13.5px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.drow .mute{color:var(--mute)}
+.drow em{font-style:normal;font-size:11px;font-weight:800;color:var(--ac);margin-right:6px}
+.drow .swp{font-size:11px;font-weight:800;color:var(--or);margin-right:6px}
+.cfbox{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:6px 0}
+.cfbox p{margin:6px 0;line-height:1.6}
+/* ボタンになった一覧の行・カレンダーの記事 */
+button.rl{width:100%;background:none;border:0;padding:10px 0;text-align:left;font:inherit;color:inherit;min-height:56px}
+.cal button.ev{font:inherit;cursor:pointer}
+.cal button.ev{flex:none;height:auto;min-height:0;padding:0 2px;margin:2px auto 0;line-height:1.9;font-size:10.5px;font-weight:700;border-radius:6px;width:100%;max-width:52px;box-shadow:none}
+.sacts .btn,.sacts button{flex:none;height:auto;padding:10px 14px}
