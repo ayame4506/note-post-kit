@@ -51,6 +51,14 @@ async function planExtras() {
   const days_off = (await sql`select to_char(day, 'YYYY-MM-DD') as day from public.day_off where day >= (now() at time zone 'Asia/Tokyo')::date - 62 order by day`).map((r) => r.day);
   return { planned, days_off };
 }
+/* noteの下書きの自動作成：記事ごとの状態と、全体のオン／オフ（認証情報・PCの鍵は扱わない） */
+async function draftInfo() {
+  const rows = await sql`select post_id, state, mode, note_edit_url, saved_at, requested_at, attempts, next_try_at, last_error_kind, left(last_error_message, 160) as last_error_message, last_error_at, updated_at from public.note_drafts`;
+  const drafts: Record<string, unknown> = {};
+  for (const r of rows) drafts[r.post_id] = r;
+  const [drafter] = await sql`select enabled, paused_until, stop_reason, stop_detail, consecutive_failures, updated_at from public.automation_settings where name = 'note_drafter'`;
+  return { drafts, drafter: drafter ?? null };
+}
 const DAY = /^\d{4}-\d{2}-\d{2}$/, UUID = /^[0-9a-f-]{36}$/, HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 async function openTasks() {
@@ -87,7 +95,7 @@ Deno.serve(async (req) => {
     // 朝の記事：今日（日本時間）のページ。まだなら null（画面は「準備中」）
     // day は文字列（YYYY-MM-DD）で返す（postgres.js は date 型を Date にしてしまい、画面の日付比較が外れるため）
     const [morning] = await sql`select day::text as day, url, count from public.daily_links where day = (now() at time zone 'Asia/Tokyo')::date`;
-    return json(req, { magazines, posts, synced, tasks, morning: morning ?? null, ...(await planExtras()) });
+    return json(req, { magazines, posts, synced, tasks, morning: morning ?? null, ...(await planExtras()), ...(await draftInfo()) });
   }
   if (body.op === "post" && typeof body.id === "string" && /^[0-9a-f-]{36}$/.test(body.id)) {
     const rows = await sql`select id, title, magazine_id, series, status, scheduled_at, published_at, published_url, body_md, x_text, hashtags, locked_by_owner from public.posts where id = ${body.id} and status = any(${SHOWN})`;
@@ -98,7 +106,8 @@ Deno.serve(async (req) => {
       const { data } = await sb.storage.from("post-images").createSignedUrl(i.storage_path, 3600);
       post_images.push({ ...i, url: data?.signedUrl ?? null });
     }
-    return json(req, { post: { ...rows[0], post_images } });
+    const [draft] = await sql`select post_id, state, mode, note_edit_url, saved_at, requested_at, attempts, next_try_at, last_error_kind, left(last_error_message, 160) as last_error_message, last_error_at, updated_at from public.note_drafts where post_id = ${body.id}`;
+    return json(req, { post: { ...rows[0], post_images, draft: draft ?? null } });
   }
   if (body.op === "tasks") return json(req, { tasks: await openTasks() });
   // やることへの返事：選んだ答え（判断）か「done」（やった・読んだ）と一言メモ
@@ -162,6 +171,36 @@ Deno.serve(async (req) => {
       await sql`insert into public.day_off (day) values (${body.day}::date) on conflict (day) do nothing`;
     } else await sql`delete from public.day_off where day = ${body.day}::date`;
     return json(req, { ok: true, ...(await planExtras()) });
+  }
+  // 下書き作成を依頼する：state='queued'・requested_at=now()（行がなければ作る）。作成中・公開済み・作成前の候補には出さない
+  if (body.op === "draft_request" && typeof body.id === "string" && UUID.test(body.id)) {
+    const [p] = await sql`select status from public.posts where id = ${body.id}`;
+    if (!p || !["draft", "ready"].includes(p.status)) return json(req, { ok: false, error: "作成中・準備完了の記事だけ依頼できます" });
+    const [d] = await sql`select state from public.note_drafts where post_id = ${body.id}`;
+    if (d && d.state === "claimed") return json(req, { ok: false, error: "いま作成中です" });
+    await sql`insert into public.note_drafts (post_id, state, requested_at) values (${body.id}, 'queued', now())
+              on conflict (post_id) do update set state = 'queued', requested_at = now(), updated_at = now()`;
+    return json(req, { ok: true, ...(await draftInfo()) });
+  }
+  // 自動で作らない：state='excluded'
+  if (body.op === "draft_exclude" && typeof body.id === "string" && UUID.test(body.id)) {
+    const [p] = await sql`select 1 from public.posts where id = ${body.id}`;
+    if (!p) return json(req, { ok: false, error: "記事が見つかりません" });
+    const [d] = await sql`select state from public.note_drafts where post_id = ${body.id}`;
+    if (d && d.state === "claimed") return json(req, { ok: false, error: "いま作成中です。終わってから変えてください" });
+    await sql`insert into public.note_drafts (post_id, state) values (${body.id}, 'excluded')
+              on conflict (post_id) do update set state = 'excluded', updated_at = now()`;
+    return json(req, { ok: true, ...(await draftInfo()) });
+  }
+  // 下書きの自動作成のオン／オフ（automation_settings の note_drafter）。オンに戻すときは stop_reason='none'・consecutive_failures=0
+  if (body.op === "drafter_set" && typeof body.enabled === "boolean") {
+    if (body.enabled) {
+      await sql`update public.automation_settings set enabled = true, stop_reason = 'none', consecutive_failures = 0, updated_at = now() where name = 'note_drafter'`;
+    } else {
+      const why = typeof body.reason === "string" && body.reason.trim() ? body.reason.trim().slice(0, 200) : "編集デスクで本人がオフにした";
+      await sql`update public.automation_settings set enabled = false, stop_reason = 'owner', stop_detail = ${why}, updated_at = now() where name = 'note_drafter'`;
+    }
+    return json(req, { ok: true, ...(await draftInfo()) });
   }
   // 通知の登録・解除（ブラウザの PushSubscription をそのまま受け取る）
   if (body.op === "subscribe" && body.sub && typeof body.sub.endpoint === "string" && /^https:\/\//.test(body.sub.endpoint)) {

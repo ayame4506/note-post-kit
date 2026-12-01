@@ -362,3 +362,26 @@ button.rl{width:100%;background:none;border:0;padding:10px 0;text-align:left;fon
 .cal button.ev{flex:none;height:auto;min-height:0;padding:0 2px;margin:2px auto 0;line-height:1.9;font-size:10.5px;font-weight:700;border-radius:6px;width:100%;max-width:52px;box-shadow:none}
 .sacts .btn,.sacts button{flex:none;height:auto;padding:10px 14px}
 .bar .barnote{grid-column:1/-1;margin:0 0 -2px;text-align:center;font-size:12.5px;font-weight:700;color:var(--mute)}
+/* noteの下書きの自動作成 */
+.appbar .gear{margin-left:auto}
+.appbar .gear + .bell{margin-left:2px}
+.chip.dr{font-size:11px}
+.chip.dr.gy{background:var(--gyweak);color:var(--mute)}
+.chip.dr.bl{background:var(--blweak);color:var(--bl)}
+.chip.dr.or{background:var(--orweak);color:var(--or)}
+.chip.dr.gr{background:var(--grweak);color:var(--gr)}
+.chip.dr.ng{background:#fde4e1;color:var(--ng)}
+.dsec .sh{display:flex;align-items:center;gap:8px}
+.dsec .sh h2{flex:1}
+.ddesc{margin:6px 0;line-height:1.6;font-size:14px}
+.derr{display:block;margin:4px 0;padding:6px 8px;border-radius:8px;background:#fde4e1;color:var(--ng);font-size:12.5px}
+.hint.warn{color:var(--or);font-weight:700}
+.dbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.dbtns button{flex:1 1 140px;min-height:44px;font-size:14px}
+.kv{display:grid;grid-template-columns:8.5em 1fr;gap:6px 10px;margin:8px 0;font-size:14px}
+.kv dt{color:var(--mute);font-weight:700}.kv dd{margin:0}
+.kv .chip{margin:0 4px 4px 0}
+.okc{color:var(--gr)}.ngc{color:var(--ng)}
+.sh2{margin:0}.sh2 span{flex:1}
+.pbody{padding:6px 16px 14px}
+.kv{grid-template-columns:7.5em 1fr}

@@ -10,7 +10,7 @@ const $bar = document.getElementById('bar');
 const $back = document.getElementById('back');
 const $brand = document.getElementById('brand');
 const $abr = document.getElementById('abr');
-const $bell = document.getElementById('bell');
+const $bell = document.getElementById('bell'), $gear = document.getElementById('gear');
 const $toast = document.getElementById('toast');
 const STATUS = {draft:'作成中', ready:'準備完了', published:'公開済み'};
 const SHORT = {java:'Java', it_ai:'考察', ai_editorial:'AI', none:'他'};
@@ -35,6 +35,7 @@ const IC = {
   bell:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20.5a2 2 0 004 0"/></svg>',
   next:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
   chat:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1 1 0 011 1v9a1 1 0 01-1 1h-8l-4 3.5V16H5a1 1 0 01-1-1V6a1 1 0 011-1zM8 9.5h8M8 12.5h5"/></svg>',
+  gear:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>',
   pin:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 5 3 3v1.5H7V12l3-3zM12 13.5V20"/></svg>'
 };
 
@@ -66,11 +67,11 @@ async function call(body){
   return r.json();
 }
 /* データ：一覧は軽い項目だけ（開くたびにRSSで公開判定）、詳細は開いた記事の本文と画像だけを読む */
-let LIST = null, MAGS = null, TASKS = [], MORNING = null, PLANNED = [], DAYS_OFF = [];
+let LIST = null, MAGS = null, TASKS = [], MORNING = null, PLANNED = [], DAYS_OFF = [], DRAFTS = {}, DRAFTER = null;
 async function load(){
   if(LIST) return;
-  if(PV){ MAGS = PV.magazines; TASKS = PV.tasks || []; MORNING = PV.morning || null; PLANNED = PV.planned || []; DAYS_OFF = PV.days_off || []; LIST = PV.posts.map(({body_md, x_text, post_images, ...p}) => ({...p, thumb: (post_images || []).filter(i => i.kind === 'header').map(i => PV.images[i.storage_path])[0] || null})); return; }
-  const j = await call({op:'list'}); MAGS = j.magazines; LIST = j.posts; TASKS = j.tasks || []; MORNING = j.morning || null; PLANNED = j.planned || []; DAYS_OFF = j.days_off || [];
+  if(PV){ MAGS = PV.magazines; TASKS = PV.tasks || []; MORNING = PV.morning || null; PLANNED = PV.planned || []; DAYS_OFF = PV.days_off || []; DRAFTS = PV.drafts || {}; DRAFTER = PV.drafter || null; LIST = PV.posts.map(({body_md, x_text, post_images, ...p}) => ({...p, thumb: (post_images || []).filter(i => i.kind === 'header').map(i => PV.images[i.storage_path])[0] || null})); return; }
+  const j = await call({op:'list'}); MAGS = j.magazines; LIST = j.posts; TASKS = j.tasks || []; MORNING = j.morning || null; PLANNED = j.planned || []; DAYS_OFF = j.days_off || []; DRAFTS = j.drafts || {}; DRAFTER = j.drafter || null;
 }
 /* 🔔とアイコンの件数バッジ＝まだ開いていない通知の件数（開いたら減る。返事をするまでは一覧に残る） */
 const unread = () => TASKS.filter(t => !t.seen_at);
@@ -86,6 +87,84 @@ async function getPost(id){
 const mag = id => (MAGS || []).find(m => m.id === id);
 const magName = id => mag(id)?.name || '';
 
+/* ---------- noteの下書きの自動作成（状態の表示） ---------- */
+const RUNS = '15:30／19:00／22:30／PC起動時';
+const DSTATE = {
+  none:{l:'未登録', c:'gy'}, queued:{l:'作成待ち', c:'bl'}, claimed:{l:'作成中', c:'or'}, saved:{l:'保存済み', c:'gr'},
+  failed:{l:'失敗', c:'ng'}, needs_review:{l:'要確認', c:'ng'}, stale:{l:'原稿とずれあり', c:'or'}, excluded:{l:'自動で作らない', c:'gy'}
+};
+const draftOf = p => (p && DRAFTS[p.id]) || null;
+const draftKey = d => d ? d.state : 'none';
+const draftChip = p => { if(isPub(p) || !['draft','ready'].includes(p.status)) return ''; const d = DSTATE[draftKey(draftOf(p))] || DSTATE.none; return `<span class="chip dr ${d.c}">下書き：${d.l}</span>`; };
+const STOPS = {none:'動いています', not_started:'まだ開始していません', owner:'本人がオフにしました'};
+
+/* 記事画面の「noteの下書き」欄 */
+function draftSec(p){
+  const d = draftOf(p), k = draftKey(d), st = DSTATE[k] || DSTATE.none;
+  const msg = d && d.last_error_message ? `<span class="derr">${esc(d.last_error_message)}</span>` : '';
+  const link = d && d.note_edit_url && /^https:\/\//.test(d.note_edit_url) ? `<a class="lnk" href="${esc(d.note_edit_url)}" target="_blank" rel="noopener">${IC.ext}noteで下書きを開く</a>` : '';
+  const desc = {
+    none: '準備完了になり、公開まで36時間を切ると自動で作成待ちに入ります。',
+    queued: d && d.requested_at ? `依頼済み（次の実行で作成：${RUNS}）。すぐには作られません。` : `作成待ち（次の実行で作成：${RUNS}）。`,
+    claimed: 'いまPCで下書きを作っています。',
+    saved: `noteに下書きを保存しました${d && d.saved_at ? '（' + esc(mdt(d.saved_at)) + '）' : ''}。`,
+    failed: `作成に失敗しました。${msg}もう一度依頼できます。`,
+    needs_review: `確認が必要です。${msg}`,
+    stale: '原稿が、noteに保存した下書きから変わっています。作り直すときは「下書き作成を依頼する」を押してください。',
+    excluded: 'この記事は、下書きを自動で作りません。作りたいときは「下書き作成を依頼する」を押してください。'
+  }[k] || '';
+  const off = DRAFTER && !DRAFTER.enabled ? `<p class="hint warn">いまは下書きの自動作成が止まっています（${esc(STOPS[DRAFTER.stop_reason] || DRAFTER.stop_reason || '')}）。依頼しても、<a href="#settings">設定</a>でオンに戻すまで作られません。</p>` : '';
+  const canReq = k !== 'claimed', canEx = k !== 'excluded' && k !== 'claimed';
+  return `<div class="sh"><h2>noteの下書き</h2><span class="chip dr ${st.c}">${st.l}</span></div>
+    <p class="ddesc">${desc}</p>${link}${off}
+    <div class="row dbtns">${canReq ? `<button type="button" class="ghost" data-dreq="${esc(p.id)}">下書き作成を依頼する</button>` : ''}${canEx ? `<button type="button" class="ghost" data-dex="${esc(p.id)}">自動で作らない</button>` : ''}</div>`;
+}
+async function draftAct(btn, op){
+  const id = btn.dataset.dreq || btn.dataset.dex; btn.disabled = true;
+  try {
+    if(PV){ DRAFTS[id] = {...(DRAFTS[id] || {post_id:id}), state: op === 'draft_request' ? 'queued' : 'excluded', requested_at: op === 'draft_request' ? new Date().toISOString() : (DRAFTS[id] || {}).requested_at}; }
+    else { const r = await call({op, id}); if(r.ok === false){ toast(r.error || 'できませんでした', true); btn.disabled = false; return; } DRAFTS = r.drafts || DRAFTS; DRAFTER = r.drafter || DRAFTER; }
+    toast(op === 'draft_request' ? `依頼しました（次の実行で作成：${RUNS}）` : '自動で作らないようにしました');
+    const el = document.getElementById('draftsec'), p = CUR && CUR.p; if(el && p) el.innerHTML = draftSec(p);
+  } catch(e){ btn.disabled = false; toast('できませんでした（' + e.message + '）', true); }
+}
+
+/* ---------- 設定：下書きの自動作成のオン／オフ ---------- */
+function settingsView(){
+  const d = DRAFTER;
+  const cnt = {}; for(const x of Object.values(DRAFTS)) cnt[x.state] = (cnt[x.state] || 0) + 1;
+  const sum = Object.entries(cnt).map(([k, n]) => `<span class="chip dr ${(DSTATE[k] || DSTATE.none).c}">${(DSTATE[k] || {l:k}).l} ${n}</span>`).join('');
+  const on = !!(d && d.enabled);
+  const t = v => v ? esc(mdt(v)) : '—';
+  $app.innerHTML = `<h1 class="pt">${IC.gear}設定</h1>
+    <section class="panel"><div class="ptrow sh2 ph"><span>noteの下書きの自動作成</span>${d ? `<button type="button" class="pswitch${on ? ' on' : ''}" id="dswitch" role="switch" aria-checked="${on}"><span class="knob"></span><span class="pl">${on ? 'オン' : 'オフ'}</span></button>` : ''}</div>
+      <div class="pbody">${d ? `<dl class="kv">
+        <dt>状態</dt><dd>${on ? '<b class="okc">オン（作成待ちの記事を下書きにします）</b>' : '<b class="ngc">オフ（止まっています）</b>'}</dd>
+        <dt>${on ? '止まった理由' : '止まっている理由'}</dt><dd>${esc(STOPS[d.stop_reason] || d.stop_reason || '—')}${d.stop_detail && d.stop_reason !== 'none' ? `<br><small>${esc(d.stop_detail)}</small>` : ''}</dd>
+        <dt>続けて失敗した回数</dt><dd>${esc(d.consecutive_failures)}回</dd>
+        ${d.paused_until ? `<dt>一時停止</dt><dd>${t(d.paused_until)}まで</dd>` : ''}
+        <dt>最後に変わった日時</dt><dd>${t(d.updated_at)}</dd>
+        <dt>記事ごとの状態</dt><dd>${sum || '—'}</dd></dl>
+      <p class="hint">オンのとき、PCのプログラムが ${RUNS} に、作成待ちの記事をnoteの下書きとして保存します（公開はしません）。オンに戻すと、止まっていた理由と失敗の回数を消してから再開します。</p>`
+      : '<p class="hint">設定が見つかりません。</p>'}</div>
+    </section>`;
+}
+function offSheet(){
+  openSheet(`${sheetHead('下書きの自動作成をオフにしますか？')}
+    <p class="hint">オフにした理由（任意）。設定画面に表示されます。</p>
+    <textarea class="memo" id="offwhy" rows="2" maxlength="200" placeholder="例：しばらく手で下書きを作る"></textarea>
+    <div class="sacts two"><button type="button" data-dset="0">オフにする</button><button type="button" class="ghost" data-sclose="1">やめる</button></div>`);
+}
+async function drafterSet(on, btn){
+  if(btn) btn.disabled = true;
+  try {
+    const reason = on ? '' : ((document.getElementById('offwhy') || {}).value || '').trim();
+    if(PV){ DRAFTER = {...DRAFTER, enabled: on, stop_reason: on ? 'none' : 'owner', stop_detail: on ? DRAFTER.stop_detail : (reason || '編集デスクで本人がオフにした'), consecutive_failures: on ? 0 : DRAFTER.consecutive_failures, updated_at: new Date().toISOString()}; }
+    else { const r = await call({op:'drafter_set', enabled: on, reason}); if(r.ok === false){ toast(r.error || '変えられませんでした', true); if(btn) btn.disabled = false; return; } DRAFTER = r.drafter || DRAFTER; DRAFTS = r.drafts || DRAFTS; }
+    toast(on ? '下書きの自動作成をオンにしました' : 'オフにしました'); closeSheet(); settingsView();
+  } catch(e){ if(btn) btn.disabled = false; toast('変えられませんでした（' + e.message + '）', true); }
+}
+
 /* ---------- 共通の部品 ---------- */
 const chip = p => `<span class="chip ${esc(p.status)}">${esc(STATUS[p.status] || '')}</span>`;
 const empty = msg => `<p class="empty">${esc(msg)}</p>`;
@@ -97,7 +176,7 @@ function row(p, opt = {}){
   const late = !isPub(p) && p.scheduled_at && ts(p.scheduled_at) < todayStart() ? '<span class="chip late">予定日超過</span>' : '';
   const lbl = opt.label ? `<span class="dk">${isPub(p) ? '公開' : '予定'}</span>` : '';
   const ext = opt.ext && p.published_url ? `<a class="ext" href="${esc(p.published_url)}" target="_blank" rel="noopener" aria-label="noteで開く">${IC.ext}</a>` : '';
-  return `<li class="r"><a class="rl" href="#post-${esc(p.id)}"><span class="d">${lbl}${esc(dl)}</span><span class="tt"><b>${esc(p.title)}</b><span class="meta">${opt.noChip ? '' : chip(p)}${late}${sub}</span></span>${ext ? '' : IC.chev}</a>${ext}</li>`;
+  return `<li class="r"><a class="rl" href="#post-${esc(p.id)}"><span class="d">${lbl}${esc(dl)}</span><span class="tt"><b>${esc(p.title)}</b><span class="meta">${opt.noChip ? '' : chip(p)}${late}${draftChip(p)}${sub}</span></span>${ext ? '' : IC.chev}</a>${ext}</li>`;
 }
 const rows = (ps, opt) => `<ul class="rows">${ps.map(p => row(p, opt)).join('')}</ul>`;
 const panel = (title, body, extra = '') => `<section class="panel"><h2 class="ph">${title}</h2>${body}${extra}</section>`;
@@ -494,6 +573,7 @@ function xText(p){
 async function postView(id){
   const got = await getPost(id); if(!got){ $app.innerHTML = empty('記事が見つかりません'); return; }
   const p = {...(LIST.find(x => x.id === id) || {}), ...got};
+  if(!PV){ if(got.draft) DRAFTS[id] = got.draft; else delete DRAFTS[id]; }
   const imgs = (p.post_images || []).sort((a, b) => a.sort - b.sort);
   const header = imgs.find(i => i.kind === 'header');
   const sp = splitTags(p.body_md, p.hashtags);
@@ -513,6 +593,7 @@ async function postView(id){
   $app.innerHTML = `<section class="dhead"><h1>${esc(p.title)}</h1>${dates}${m && p.magazine_id !== 'none' ? `<p class="when sub">マガジン：${esc(m)}</p>` : ''}</section>
     <div class="seg dt" role="tablist" aria-label="投稿先"><button type="button" role="tab" data-tab="note">${IC.note}note（記事）</button><button type="button" role="tab" data-tab="x">${IC.x}X（投稿文）</button></div>
     <div id="pane-note" role="tabpanel">
+      ${!isPub(p) && ['draft','ready'].includes(p.status) ? `<section class="sec dsec" id="draftsec">${draftSec(p)}</section>` : ''}
       ${sec('タイトル', cbtn('title'), `<p class="box ttl">${esc(p.title)}</p>`)}
       ${sec('本文', cbtn('body'), `<div class="clip" id="clip"><article class="art">${html}</article></div>
         <button type="button" class="ghost wide" id="more" data-act="more" aria-expanded="false">全文を表示</button>
@@ -644,6 +725,10 @@ async function saveImage(){
 }
 document.addEventListener('click', e => {
   const pk = e.target.closest('[data-pick]'); if(pk){ pick(pk); return; }
+  const drq = e.target.closest('[data-dreq]'); if(drq){ draftAct(drq, 'draft_request'); return; }
+  const dex = e.target.closest('[data-dex]'); if(dex){ draftAct(dex, 'draft_exclude'); return; }
+  const dsw = e.target.closest('#dswitch'); if(dsw){ if(dsw.getAttribute('aria-checked') === 'true') offSheet(); else drafterSet(true, dsw); return; }
+  const dst = e.target.closest('[data-dset]'); if(dst){ drafterSet(dst.dataset.dset === '1', dst); return; }
   const st = e.target.closest('[data-settime]'); if(st){ setTime(st); return; }
   if(e.target.closest('[data-noconsult]')){ e.preventDefault(); toast('相談先のリンクがまだ設定されていません'); return; }
   if(e.target.closest('[data-sclose]')){ const a = e.target.closest('a[data-sclose]'); closeSheet(); if(!a) e.preventDefault(); return; }
@@ -696,15 +781,16 @@ async function route(){
   document.body.classList.toggle('ndetail', !!isNote);
   $tabs.hidden = !!(isPost || isNote); $bar.hidden = !isPost; $back.hidden = !(isPost || isNote); $brand.hidden = !!(isPost || isNote);
   $bell.hidden = !!isPost; $bell.classList.toggle('on', view === 'notify');
+  $gear.hidden = !!(isPost || isNote); $gear.classList.toggle('on', view === 'settings');
   $abr.innerHTML = ''; $bar.innerHTML = '';
-  $tabs.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.nav === (isPost || view === 'notify' ? '' : (['schedule','list'].includes(view) ? view : 'home'))));
+  $tabs.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.nav === (isPost || view === 'notify' || view === 'settings' ? '' : (['schedule','list'].includes(view) ? view : 'home'))));
   if(!isPost) DTAB = 'note';
   CUR = null; $toast.classList.remove('on'); closeSheet();
   try {
     await load(); syncBadge();
     if(isPost) await postView(arg);
     else if(isNote) notifyDetail(arg);
-    else { if(view === 'schedule') scheduleView(arg); else if(view === 'list') listView(arg); else if(view === 'notify') notifyView(); else homeView(); lastList = location.hash || '#home'; }
+    else { if(view === 'schedule') scheduleView(arg); else if(view === 'list') listView(arg); else if(view === 'notify') notifyView(); else if(view === 'settings') settingsView(); else homeView(); lastList = location.hash || '#home'; }
     window.scrollTo(0, 0);
   } catch(e){
     $app.innerHTML = e.nokey
