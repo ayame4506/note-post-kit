@@ -170,7 +170,7 @@ function notifyDetail(id){
   const links = Array.isArray(t.links) ? t.links.filter(l => l && /^https?:\/\//.test(l.url)) : [];
   // 返事：①選ぶ（任意）→②コメント（任意）→③送る。選ばずにコメントだけ送ることもできる
   const choose = opts || (k === 'decision' || k === 'deadline' ? ['OK', '見送り'] : null);
-  const one = choose ? null : (k === 'notice' ? '読んだ' : 'やった');
+  const one = choose ? null : (k === 'notice' ? '確認しました' : '完了しました');
   const act = choose
     ? `<p class="step">① 選ぶ</p><div class="opts pick" role="radiogroup">${choose.map(x => `<button type="button" class="ghost" role="radio" aria-checked="false" data-pick="${esc(x)}">${esc(x)}${x === t.recommended ? '<small>おすすめ</small>' : ''}</button>`).join('')}</div>`
     : `<p class="step">① 確認</p><div class="opts pick" role="radiogroup"><button type="button" class="ghost" role="radio" aria-checked="false" data-pick="done">${IC.check}${one}</button></div>`;
@@ -220,7 +220,7 @@ async function answerTask(btn){
   try {
     if(PV){ TASKS = TASKS.filter(t => t.id !== id); }
     else { const r = await call({op:'answer', id, answer:ans, note}); TASKS = r.tasks || TASKS.filter(t => t.id !== id); if(r.ok === false) toast(r.error || '返事できませんでした', true); }
-    toast(ans === 'コメントのみ' ? 'コメントを送りました' : ans === 'done' ? '完了にしました' : '「' + ans + '」と返事しました' + (note ? '（コメント付き）' : ''));
+    toast(ans === 'コメントのみ' ? 'コメントを送りました' : ans === 'done' ? '返事を送りました' : '「' + ans + '」と返事しました' + (note ? '（コメント付き）' : ''));
     syncBadge();
     location.replace('#notify' + keyTail());
   } catch(e){ box.querySelectorAll('button,textarea').forEach(x => x.disabled = false); sendState(box); toast('送れませんでした（' + e.message + '）', true); }
