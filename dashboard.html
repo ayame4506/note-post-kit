@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>デジタルデスク</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --lav:#DDD0F8; --coral:#FFC6C2; --lemon:#FFF5AD; --mint:#C8EFDE; --baby:#CDE4FA; --apri:#FFD7A6;
+  --ink:#33313d; --mut:#7a7688; --line:#e9e6f2; --card:#ffffff;
+  --sh:0 6px 18px rgba(90,80,140,.10);
+  --r:18px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:"Noto Sans JP",sans-serif;color:var(--ink);background:#f6f4fc;display:flex;min-height:100vh}
+button{font-family:inherit;cursor:pointer}
+input,textarea,select{font-family:inherit}
+
+/* ===== sidebar ===== */
+.side{width:216px;flex:none;background:#fff;border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
+.logo{font-weight:900;font-size:19px;padding:2px 10px 14px;letter-spacing:.02em}
+.logo small{display:block;font-size:11px;color:var(--mut);font-weight:500;margin-top:2px}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nav button{display:flex;align-items:center;gap:10px;border:0;background:transparent;padding:11px 12px;border-radius:12px;font-size:14.5px;font-weight:500;color:var(--ink);text-align:left}
+.nav button svg{width:19px;height:19px;flex:none}
+.nav button.on{background:var(--lav);font-weight:700}
+.nav button:hover:not(.on){background:#f1eefb}
+.nav .sp{flex:1}
+.nav .sep{border-top:1px solid var(--line);margin:10px 4px}
+.badge{background:#ff6b61;color:#fff;font-size:11px;font-weight:700;border-radius:99px;padding:1px 7px;margin-left:auto}
+.srcnote{font-size:11px;color:var(--mut);padding:10px;line-height:1.6}
+.sampleflag{display:none;background:var(--lemon);border-radius:10px;padding:8px 10px;font-size:11.5px;font-weight:700;margin:0 2px 8px}
+body.sample .sampleflag{display:block}
+
+/* ===== main ===== */
+.main{flex:1;min-width:0;padding:22px 26px 60px}
+.page{display:none}
+.page.on{display:block}
+h1.pt{font-size:21px;font-weight:900;margin-bottom:4px}
+p.pd{color:var(--mut);font-size:13px;margin-bottom:16px}
+.tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+.tabs button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:7px 16px;font-size:13.5px;font-weight:500}
+.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:700}
+
+/* bento grid */
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}
+.box{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);padding:16px 18px;min-width:0}
+.box h3{font-size:13px;font-weight:700;color:var(--mut);display:flex;align-items:center;gap:7px;margin-bottom:10px}
+.box h3 svg{width:16px;height:16px}
+.box.tint-lav{background:var(--lav)} .box.tint-coral{background:var(--coral)} .box.tint-lemon{background:var(--lemon)}
+.box.tint-mint{background:var(--mint)} .box.tint-baby{background:var(--baby)} .box.tint-apri{background:var(--apri)}
+.box[class*="tint"] h3{color:#5b5670}
+.bignum{font-size:38px;font-weight:900;line-height:1.05}
+.bignum small{font-size:13px;font-weight:700;color:var(--mut)}
+.unit{font-size:12px;color:var(--mut);margin-top:2px}
+.delta{font-size:12px;font-weight:700}
+.up{color:#1d9e75}.down{color:#e0524d}
+
+/* home layout: center + right rail */
+.homewrap{display:grid;grid-template-columns:1fr 300px;gap:14px;align-items:start}
+.rail{display:flex;flex-direction:column;gap:14px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;font-size:11.5px;text-align:center}
+.cal .dow{color:var(--mut);font-weight:700;padding:3px 0}
+.cal .d{padding:5px 0;border-radius:8px;position:relative}
+.cal .d.today{background:var(--ink);color:#fff;font-weight:700}
+.cal .d.has::after{content:"";position:absolute;left:50%;bottom:2px;transform:translateX(-50%);width:5px;height:5px;border-radius:99px;background:#ff6b61}
+.cal .d.off{color:#c0392b;background:#fdeceb}
+.sched{display:flex;flex-direction:column;gap:8px}
+.sched .row{display:flex;gap:10px;align-items:baseline;background:#faf9fe;border:1px solid var(--line);border-radius:12px;padding:9px 12px}
+.sched .dt{font-weight:900;font-size:15px;white-space:nowrap}
+.sched .dt small{display:block;font-size:11px;color:var(--mut);font-weight:500}
+.sched .tt{font-size:13.5px;font-weight:500;line-height:1.45}
+
+/* article rows / lists */
+.rows{display:flex;flex-direction:column}
+.rows .row{display:flex;align-items:center;gap:12px;padding:11px 6px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:8px}
+.rows .row:last-child{border-bottom:0}
+.rows .row:hover{background:#faf9fe}
+.rows .row .t{flex:1;font-size:14.5px;font-weight:500;line-height:1.5;min-width:0}
+.rows .row .m{font-size:12px;color:var(--mut);white-space:nowrap}
+.pill{font-size:11px;font-weight:700;border-radius:99px;padding:2px 9px;white-space:nowrap}
+.pill.ready{background:var(--mint)} .pill.draft{background:var(--lemon)} .pill.pub{background:var(--baby)} .pill.cand{background:#eeeaf8}
+
+/* buttons */
+.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 14px;font-size:13px;font-weight:500}
+.btn:hover{background:#f4f2fb}
+.btn.primary{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:700}
+.btn.small{padding:4px 10px;font-size:12px;border-radius:8px}
+.copyset{display:flex;flex-wrap:wrap;gap:6px}
+
+/* detail panel (inline, no page transition) */
+.detail{display:none;margin-top:14px}
+.detail.on{display:block}
+.detail .body{font-size:15px;line-height:1.9;white-space:pre-wrap;word-break:break-word}
+.detail h2{font-size:19px;font-weight:900;line-height:1.5;margin-bottom:8px}
+.tagchip{display:inline-block;background:#f1eefb;border-radius:99px;padding:2px 10px;font-size:12px;margin:0 4px 4px 0}
+.backlink{border:0;background:none;color:var(--mut);font-size:13px;padding:4px 0;margin-bottom:6px}
+
+/* skeleton */
+.sk{border-radius:10px;background:linear-gradient(90deg,#eeeaf6 25%,#f7f5fd 50%,#eeeaf6 75%);background-size:200% 100%;animation:sh 1.2s infinite;height:16px;margin:8px 0}
+@keyframes sh{to{background-position:-200% 0}}
+.empty{color:var(--mut);font-size:13px;padding:14px 4px}
+.err{background:#fdeceb;border-radius:12px;padding:12px 14px;font-size:13px}
+textarea.ans{width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:13.5px;min-height:56px;margin-top:8px}
+.optrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.optrow button.sel{background:var(--lav);border-color:var(--lav);font-weight:700}
+.mini{font-size:11.5px;color:var(--mut)}
+.bar{height:9px;border-radius:99px;background:#efeaf9;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--lav);border-radius:99px}
+@media(max-width:900px){
+  .side{width:64px;padding:16px 8px}.side .logo,.side .srcnote,.nav button span,.sampleflag{display:none}
+  .nav button{justify-content:center}
+  .homewrap{grid-template-columns:1fr}
+  .main{padding:16px 14px 50px}
+}
+</style>
+</head>
+<body class="sample">
+
+<aside class="side">
+  <div class="logo">デジタルデスク<small>ただいま処理中</small></div>
+  <div class="sampleflag">見本データを表示中</div>
+  <nav class="nav" id="nav">
+    <button data-page="home" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg><span>トップ</span></button>
+    <button data-page="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg><span>note</span></button>
+    <button data-page="think"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.8.7 1 1.5 1 2.5h6c0-1 .2-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg><span>思考・素材</span></button>
+    <div class="sep"></div>
+    <button data-page="notify"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/></svg><span>お知らせ</span><span class="badge" id="notifyBadge" style="display:none">0</span></button>
+    <button data-page="ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M8 4h8"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/></svg><span>AI管理</span></button>
+  </nav>
+  <div class="srcnote" id="srcNote">データの取得日時を各所に表示します。未取得の数値は推測で補いません。</div>
+</aside>
+
+<main class="main">
+
+  <!-- ===== TOP ===== -->
+  <section class="page on" id="page-home">
+    <h1 class="pt">トップ</h1>
+    <p class="pd">対応が必要なものと、noteの反応をここに集めています。</p>
+    <div class="homewrap">
+      <div class="grid" style="grid-template-columns:repeat(12,1fr)">
+        <div class="box tint-lav" style="grid-column:span 7">
+          <h3>noteの反応（過去28日）</h3>
+          <div style="display:flex;gap:26px;flex-wrap:wrap" id="homeReactions"><div class="sk" style="width:80%"></div></div>
+          <div class="mini" id="homeReactionsSrc" style="margin-top:8px"></div>
+        </div>
+        <div class="box tint-coral" style="grid-column:span 5">
+          <h3>確認待ちの記事</h3>
+          <div id="homeReady"><div class="sk"></div><div class="sk" style="width:70%"></div></div>
+        </div>
+        <div class="box tint-mint" style="grid-column:span 5">
+          <h3>お知らせ（未読）</h3>
+          <div id="homeNotify"><div class="sk"></div></div>
+        </div>
+        <div class="box tint-lemon" style="grid-column:span 7">
+          <h3>朝の記事（最新）</h3>
+          <div id="homeMorning"><div class="sk"></div><div class="sk" style="width:60%"></div></div>
+        </div>
+      </div>
+      <div class="rail">
+        <div class="box">
+          <h3>カレンダー</h3>
+          <div class="cal" id="homeCal"></div>
+        </div>
+        <div class="box tint-baby">
+          <h3>投稿予定</h3>
+          <div class="sched" id="homeSched"><div class="sk"></div><div class="sk"></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== NOTE ===== -->
+  <section class="page" id="page-note">
+    <h1 class="pt">note</h1>
+    <p class="pd">反応の分析、投稿予定、記事の確認と投稿準備をここで行います。</p>
+    <div class="tabs" id="noteTabs">
+      <button data-tab="analytics" class="on">分析</button>
+      <button data-tab="schedule">投稿予定</button>
+      <button data-tab="articles">記事管理</button>
+    </div>
+
+    <div class="tabpane" id="note-analytics">
+      <div class="grid">
+        <div class="box tint-lav" style="grid-column:span 3"><h3>インプレッション</h3><div class="bignum" data-m="imp">–</div><div class="unit">過去28日</div></div>
+        <div class="box tint-baby" style="grid-column:span 3"><h3>ページビュー</h3><div class="bignum" data-m="pv">–</div><div class="unit">過去28日</div></div>
+        <div class="box tint-coral" style="grid-column:span 3"><h3>スキ</h3><div class="bignum" data-m="like">–</div><div class="unit">過去28日</div></div>
+        <div class="box tint-mint" style="grid-column:span 3"><h3>コメント</h3><div class="bignum" data-m="cmt">–</div><div class="unit">過去28日</div></div>
+        <div class="box" style="grid-column:span 8">
+          <h3>記事ごとの反応（最新取得）</h3>
+          <div id="anaArticles"><div class="sk"></div><div class="sk"></div></div>
+        </div>
+        <div class="box tint-apri" style="grid-column:span 4">
+          <h3>前回取得との変化</h3>
+          <div id="anaDelta"><div class="sk"></div></div>
+          <div class="mini" id="anaSrc" style="margin-top:8px"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabpane" id="note-schedule" style="display:none">
+      <div class="box">
+        <h3>投稿予定（日付・時刻の変更、記事の入れ替え、休載設定はここから）</h3>
+        <div class="cal" id="schedCal" style="max-width:520px;margin-bottom:14px"></div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+          <input type="date" id="offDay" style="border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:13px">
+          <button class="btn small" id="offSet">この日を休載にする</button>
+          <button class="btn small" id="offClear">休載を外す</button>
+          <span class="mini" id="offMsg"></span>
+        </div>
+        <div class="rows" id="schedList"><div class="sk"></div></div>
+      </div>
+    </div>
+
+    <div class="box tint-mint" style="margin-bottom:14px">
+      <h3>Xへの通常投稿（noteの宣伝は記事詳細から）</h3>
+      <textarea class="ans" id="xFree" placeholder="投稿文を入力" style="min-height:64px"></textarea>
+      <div style="margin-top:8px"><a class="btn small" id="xFreeOpen" style="text-decoration:none" target="_blank" rel="noopener" href="https://x.com/intent/post">Xの投稿画面を開く（入力を引き継ぎます）</a></div>
+    </div>
+
+    <div class="tabpane" id="note-articles" style="display:none">
+      <div class="box">
+        <h3>記事一覧</h3>
+        <div class="rows" id="artList"><div class="sk"></div><div class="sk"></div></div>
+      </div>
+      <div class="box detail" id="artDetail"></div>
+    </div>
+  </section>
+
+  <!-- ===== THINK ===== -->
+  <section class="page" id="page-think">
+    <h1 class="pt">思考・素材</h1>
+    <p class="pd">朝の記事、思考の記録、ネタ帳。本文はこの画面の中で読めます。</p>
+    <div class="tabs" id="thinkTabs">
+      <button data-tab="morning" class="on">朝の記事</button>
+      <button data-tab="thoughts">思考記録</button>
+      <button data-tab="neta">ネタ帳</button>
+    </div>
+    <div class="box">
+      <div class="rows" id="thinkList"><div class="sk"></div><div class="sk"></div></div>
+    </div>
+    <div class="box detail" id="thinkDetail"></div>
+  </section>
+
+  <!-- ===== NOTIFY ===== -->
+  <section class="page" id="page-notify">
+    <h1 class="pt">お知らせ</h1>
+    <p class="pd">AIからの確認・判断依頼・提案・報告です。開いて、必要なら回答して送信します。</p>
+    <div class="box tint-lemon" style="margin-bottom:14px">
+      <h3>プッシュ通知（既存の仕組みをそのまま使います）</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button class="btn small" id="pushOn">通知をオンにする</button>
+        <button class="btn small" id="pushOff">通知をオフにする</button>
+        <button class="btn small" id="pushTest">テスト通知</button>
+        <span class="mini" id="pushMsg"></span>
+      </div>
+    </div>
+    <div class="box">
+      <div id="notifyList"><div class="sk"></div><div class="sk"></div></div>
+    </div>
+    <div class="box detail" id="notifyDetail"></div>
+  </section>
+
+  <!-- ===== AI ===== -->
+  <section class="page" id="page-ai">
+    <h1 class="pt">AI管理</h1>
+    <p class="pd">AI編集部の協議と提案を確認します。</p>
+    <div class="tabs" id="aiTabs">
+      <button data-tab="kyogi" class="on">協議</button>
+      <button data-tab="ideas">提案</button>
+    </div>
+    <div class="box">
+      <div class="rows" id="aiList"><div class="sk"></div><div class="sk"></div></div>
+    </div>
+    <div class="box detail" id="aiDetail"></div>
+  </section>
+
+</main>
+
+<script>
+"use strict";
+/* ============================================================
+   デジタルデスク（統合ダッシュボード）
+   - データ取得は kit-api（編集デスクと同じ土台・同じ合言葉）
+   - この画面が編集デスクのドメインで動くとき実データ、
+     それ以外では見本データを表示し、その旨を明示する
+   - 取得方針：初期表示は notion_lists のまとめ取得1回＋list 1回を並列。
+     詳細（本文）は開いたときだけ取得し、画面内に保持する。
+   ============================================================ */
+const API = "https://mnnlplytmakkvfjypkbl.supabase.co/functions/v1/kit-api";
+const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => (n === null || n === undefined || n === "") ? "未取得" : Number(n).toLocaleString("ja-JP");
+
+/* ---- key (編集デスクと同じ仕組み: URL ?key= → localStorage) ---- */
+function takeKey(){
+  const ls = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  const u = new URL(location.href);
+  /* ① URL の ?key=（新しい形） */
+  const k = u.searchParams.get("key");
+  if (k) { put("desk_key", k); put("kit.key", JSON.stringify(k)); u.searchParams.delete("key"); history.replaceState(null, "", u); return k; }
+  /* ② URL の #…&k=（今の編集デスクの形） */
+  const m = location.hash.match(/[&#]k=([A-Za-z0-9_-]{20,})/);
+  if (m) { put("desk_key", m[1]); put("kit.key", JSON.stringify(m[1])); history.replaceState(null, "", u.pathname + u.search); return m[1]; }
+  /* ③ 保存済み：desk_key、なければ今の編集デスクが保存した kit.key（JSON文字列） */
+  const d = ls("desk_key"); if (d) return d;
+  try { const j = JSON.parse(ls("kit.key") || "null"); if (typeof j === "string" && j.length >= 20) return j; } catch {}
+  return "";
+}
+const KEY = takeKey();
+const LIVE = !!KEY && location.hostname.endsWith("github.io");
+
+/* ---- cache (画面内保持: 開き直しは即表示) ---- */
+const cache = new Map();
+const READ_OPS = ["list", "post", "notion_list", "notion_lists", "notion_page"];
+async function api(body){
+  const ck = JSON.stringify(body);
+  const readOnly = READ_OPS.includes(body.op);
+  if (readOnly && cache.has(ck)) return cache.get(ck);
+  const res = await fetch(API, { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ key: KEY, ...body }) });
+  const data = await res.json().catch(() => ({ ok:false, error:"応答を読み取れませんでした" }));
+  if (res.status === 403) throw new Error(data.error || "forbidden");
+  if (readOnly && data && data.ok !== false && !data.error) cache.set(ck, data);
+  return data;
+}
+
+/* ================= sample data (見本) ================= */
+const SAMPLE = {
+  list: { ok:true, magazines:[{id:1,name:"AI編集部"}], posts:[
+    { id:101, article_no:8, title:"（見本）Javaの例外処理でつまずいた話", status:"ready", scheduled_at:"2026-12-04T19:00:00+09:00", hashtags:["Java","AI編集部"], x_text:"（見本）X投稿文です。", body_md:"（見本）本文です。記事として読める形で表示します。" },
+    { id:102, article_no:9, title:"（見本）AIに任せたら、やることが増えた", status:"draft", scheduled_at:"2026-12-05T19:00:00+09:00", hashtags:["AI活用"], x_text:"", body_md:"（見本）本文です。" },
+    { id:103, article_no:7, title:"人間1人とAI2つで、編集部を作りました。｜AI編集部 #01", status:"published", scheduled_at:"2026-11-30T19:00:00+09:00", hashtags:["AI編集部"], x_text:"", body_md:"" }
+  ], tasks:[
+    { id:201, title:"（見本）次回マガジンの方向性について判断をお願いします", status:"未読", options:["案Aで進める","案Bで進める","保留"], recommended:0, body:"（見本）お知らせ本文です。" }
+  ], morning: [] },
+  lists: { ok:true, results:{
+    reactions:{ ok:true, items:[
+      { id:"s1", title:"アカウント全体", properties:{ "ページビュー":63, "インプレッション":636, "スキ":24, "コメント":2, "取得日":"2026-12-03T15:53:00+09:00", "対象種別":"アカウント全体" } },
+      { id:"s2", title:"2026/12/01 参考記事を、AIは開いていなかった。｜AI編集部 #02", properties:{ "ページビュー":12, "インプレッション":76, "スキ":3, "コメント":0, "対象種別":"記事" } }
+    ]},
+    morning:{ ok:true, items:[ { id:"m1", title:"2026/12/03（木）" } ]},
+    thoughts:{ ok:true, items:[ { id:"t1", title:"（見本）AI時代のIT業界と、これからの自分" } ]},
+    neta:{ ok:true, items:[ { id:"n1", title:"（見本）AIの知能と人間の思考は同じなのか" } ]},
+    kyogi:{ ok:true, items:[ { id:"k1", title:"（見本）note運用・収益化の示唆を既存方針と照合する" } ]},
+    ideas:{ ok:true, items:[ { id:"i1", title:"（見本）記事番号と公開順をそろえる" } ]}
+  }}
+};
+async function apiOrSample(body){
+  if (!LIVE) {
+    await new Promise(r => setTimeout(r, 250));
+    if (body.op === "list") return structuredClone(SAMPLE.list);
+    if (body.op === "notion_lists") return structuredClone(SAMPLE.lists);
+    if (body.op === "notion_list") {
+      const all = SAMPLE.lists.results[body.target];
+      if (body.parent) return { ok:true, items:[{ id:"c1", title:"（見本）①朝の記事の見出し" }] };
+      return { ok:true, items: all ? all.items : [] };
+    }
+    if (body.op === "notion_page") return { ok:true, page:{ title:"（見本）ページ", blocks:[{ type:"paragraph", text:"（見本）本文ブロックです。実データでは Notion の本文がこの形で表示されます。" }] } };
+    return { ok:true };
+  }
+  return api(body);
+}
+
+/* ================= navigation ================= */
+$$("#nav button").forEach(b => b.addEventListener("click", () => {
+  $$("#nav button").forEach(x => x.classList.toggle("on", x === b));
+  $$(".page").forEach(p => p.classList.toggle("on", p.id === "page-" + b.dataset.page));
+  window.scrollTo({ top:0 });
+}));
+function tabWire(tabsId, panes){
+  $$("#" + tabsId + " button").forEach(b => b.addEventListener("click", () => {
+    $$("#" + tabsId + " button").forEach(x => x.classList.toggle("on", x === b));
+    panes.forEach(name => { const el = document.getElementById(name); if (el) el.style.display = name.endsWith(b.dataset.tab) ? "" : "none"; });
+    if (tabsId === "thinkTabs") loadThink(b.dataset.tab);
+    if (tabsId === "aiTabs") loadAi(b.dataset.tab);
+  }));
+}
+tabWire("noteTabs", ["note-analytics", "note-schedule", "note-articles"]);
+tabWire("thinkTabs", []);
+tabWire("aiTabs", []);
+
+/* ================= calendar ================= */
+function renderCal(el, posts, year, month){
+  const first = new Date(year, month, 1);
+  const startDow = first.getDay();
+  const days = new Date(year, month + 1, 0).getDate();
+  const today = new Date();
+  const byDay = {};
+  (posts || []).forEach(p => { if (p.scheduled_at) { const d = new Date(p.scheduled_at); if (d.getFullYear() === year && d.getMonth() === month) byDay[d.getDate()] = true; } });
+  const off = new Set(state.daysOff || []);
+  const key = d => `${year}-${String(month+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+  let h = ["日","月","火","水","木","金","土"].map(d => `<div class="dow">${d}</div>`).join("");
+  for (let i = 0; i < startDow; i++) h += "<div></div>";
+  for (let d = 1; d <= days; d++) {
+    const cls = ["d", (today.getFullYear()===year && today.getMonth()===month && today.getDate()===d) ? "today" : "", byDay[d] ? "has" : "", off.has(key(d)) ? "off" : ""].join(" ");
+    h += `<div class="${cls}">${d}</div>`;
+  }
+  el.innerHTML = h;
+}
+
+/* ================= home ================= */
+function reactionsSummary(lists){
+  const items = lists?.results?.reactions?.items || [];
+  const total = items.find(i => i.properties && i.properties["対象種別"] === "アカウント全体");
+  return { total, articles: items.filter(i => i.properties && i.properties["対象種別"] === "記事") };
+}
+async function loadHome(){
+  const [list, lists] = await Promise.all([
+    apiOrSample({ op:"list" }),
+    apiOrSample({ op:"notion_lists", targets:["reactions","morning"], limit:10 })
+  ]);
+  state.list = list; state.lists = lists; state.daysOff = list.days_off || [];
+  const posts = list.posts || [];
+  const now = new Date();
+  renderCal($("#homeCal"), posts, now.getFullYear(), now.getMonth());
+  /* reactions */
+  const { total } = reactionsSummary(lists);
+  if (total) {
+    const p = total.properties;
+    $("#homeReactions").innerHTML = [
+      ["インプレッション", p["インプレッション"]], ["ページビュー", p["ページビュー"]], ["スキ", p["スキ"]], ["コメント", p["コメント"]]
+    ].map(([l, v]) => `<div><div class="bignum">${fmt(v)}</div><div class="unit">${l}</div></div>`).join("");
+    $("#homeReactionsSrc").textContent = "出典：noteダッシュボード／取得 " + (p["取得日"] ? new Date(p["取得日"]).toLocaleString("ja-JP") : "未取得");
+  } else {
+    $("#homeReactions").innerHTML = '<div class="empty">未取得です</div>';
+  }
+  /* ready posts */
+  const ready = posts.filter(p => p.status === "ready");
+  $("#homeReady").innerHTML = ready.length ? ready.slice(0,3).map(p =>
+    `<div class="rows"><div class="row" data-open-post="${p.id}"><div class="t">${esc(p.title)}</div><div class="m">${p.scheduled_at ? new Date(p.scheduled_at).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}) : ""}</div></div></div>`).join("")
+    : '<div class="empty">確認待ちはありません</div>';
+  /* schedule rail */
+  const upcoming = posts.filter(p => p.scheduled_at && new Date(p.scheduled_at) >= new Date(now.toDateString()))
+    .sort((a,b) => new Date(a.scheduled_at) - new Date(b.scheduled_at)).slice(0,4);
+  $("#homeSched").innerHTML = upcoming.length ? upcoming.map(p => {
+    const d = new Date(p.scheduled_at);
+    return `<div class="row"><div class="dt">${d.getMonth()+1}/${d.getDate()}<small>${d.toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"})}</small></div><div class="tt">${esc(p.title)}</div></div>`;
+  }).join("") : '<div class="empty">直近の予定はありません</div>';
+  /* notify */
+  const unread = (list.tasks || []).filter(t => !t.seen_at);
+  const badge = $("#notifyBadge");
+  badge.style.display = unread.length ? "" : "none"; badge.textContent = unread.length;
+  $("#homeNotify").innerHTML = unread.length ? unread.slice(0,3).map(t =>
+    `<div class="rows"><div class="row" data-open-task="${t.id}"><div class="t">${esc(t.title)}</div></div></div>`).join("")
+    : '<div class="empty">未読のお知らせはありません</div>';
+  /* morning */
+  const m = lists?.results?.morning?.items || [];
+  $("#homeMorning").innerHTML = m.length ? `<div class="rows">${m.slice(0,3).map(i => `<div class="row" data-open-morning="${i.id}"><div class="t">${esc(i.title)}</div></div>`).join("")}</div>`
+    : '<div class="empty">未取得です</div>';
+  wireOpeners();
+  loadAnalytics(lists);
+  loadSchedule(list);
+  loadArticles(list);
+  loadNotify(list);
+}
+
+/* ================= note: analytics ================= */
+function loadAnalytics(lists){
+  const { total, articles } = reactionsSummary(lists || state.lists);
+  if (total) {
+    const p = total.properties;
+    const map = { imp: p["インプレッション"], pv: p["ページビュー"], like: p["スキ"], cmt: p["コメント"] };
+    $$("#note-analytics [data-m]").forEach(el => { el.textContent = fmt(map[el.dataset.m]); });
+    $("#anaSrc").textContent = "出典：noteダッシュボード／取得 " + (p["取得日"] ? new Date(p["取得日"]).toLocaleString("ja-JP") : "未取得") + "（集計期間：全期間）";
+  }
+  $("#anaArticles").innerHTML = articles.length ? `<div class="rows">${articles.slice(0,10).map(i => {
+    const p = i.properties || {};
+    return `<div class="row"><div class="t">${esc(i.title)}</div><div class="m">PV ${fmt(p["ページビュー"])} ／ スキ ${fmt(p["スキ"])}</div></div>`;
+  }).join("")}</div>` : '<div class="empty">未取得です</div>';
+  $("#anaDelta").innerHTML = '<div class="empty">前回取得との比較は、取得が2回分たまると表示します</div>';
+}
+
+/* ================= note: schedule & articles ================= */
+const statusPill = s => ({ ready:'<span class="pill ready">確認待ち</span>', draft:'<span class="pill draft">作成中</span>', published:'<span class="pill pub">公開済み</span>', candidate:'<span class="pill cand">候補</span>', skipped:'<span class="pill cand">見送り</span>' }[s] || "");
+function loadSchedule(list){
+  const posts = [...(list.posts || []), ...(list.planned || [])].filter(p => p.scheduled_at && p.status !== "published").sort((a,b) => new Date(a.scheduled_at) - new Date(b.scheduled_at));
+  const now = new Date();
+  renderCal($("#schedCal"), [...(list.posts || []), ...(list.planned || [])], now.getFullYear(), now.getMonth());
+  $("#schedList").innerHTML = posts.length ? posts.map(p => {
+    const d = new Date(p.scheduled_at);
+    const dayVal = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    const timeVal = `${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
+    return `<div style="border-bottom:1px solid var(--line);padding:10px 6px">
+      <div class="row" style="border:0;padding:2px 0" data-open-post="${p.id}"><div class="t">${esc(p.title)}</div><div class="m">${d.getMonth()+1}/${d.getDate()} ${timeVal}</div>${statusPill(p.status)}</div>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px">
+        <input type="date" value="${dayVal}" id="mv-${p.id}" style="border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:12.5px">
+        <button class="btn small" data-move="${p.id}">日付を移動</button>
+        <input type="time" value="${timeVal}" id="tm-${p.id}" style="border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:12.5px">
+        <button class="btn small" data-settime="${p.id}">時刻を変更</button>
+        <span class="mini" id="sm-${p.id}"></span>
+      </div>
+    </div>`;
+  }).join("") : '<div class="empty">予定はありません</div>';
+  wireOpeners();
+  wireScheduleOps();
+}
+async function refreshList(){
+  cache.delete(JSON.stringify({ op:"list" }));
+  const list = await apiOrSample({ op:"list" });
+  state.list = list; state.daysOff = list.days_off || [];
+  loadSchedule(list); loadArticles(list); loadNotify(list);
+  const unread = (list.tasks || []).filter(t => !t.seen_at);
+  const badge = $("#notifyBadge"); badge.style.display = unread.length ? "" : "none"; badge.textContent = unread.length;
+}
+function wireScheduleOps(){
+  $$("[data-move]").forEach(b => b.onclick = async () => {
+    const id = b.dataset.move, day = document.getElementById("mv-" + id).value, msg = document.getElementById("sm-" + id);
+    if (!day) { msg.textContent = "日付を選んでください"; return; }
+    if (!LIVE) { msg.textContent = "見本表示のため変更は行いません"; return; }
+    b.disabled = true;
+    const r = await api({ op:"move", id, day }).catch(() => ({ ok:false }));
+    msg.textContent = r.ok === false ? (r.error || "移動できませんでした") : (r.swapped ? "同じ日の記事と入れ替えました" : "移動しました");
+    if (r.ok !== false) await refreshList();
+    b.disabled = false;
+  });
+  $$("[data-settime]").forEach(b => b.onclick = async () => {
+    const id = b.dataset.settime, time = document.getElementById("tm-" + id).value, msg = document.getElementById("sm-" + id);
+    if (!/^\d{2}:\d{2}$/.test(time)) { msg.textContent = "時刻を選んでください"; return; }
+    if (!LIVE) { msg.textContent = "見本表示のため変更は行いません"; return; }
+    b.disabled = true;
+    const r = await api({ op:"settime", id, time }).catch(() => ({ ok:false }));
+    msg.textContent = r.ok === false ? (r.error || "変更できませんでした") : "時刻を変更しました";
+    if (r.ok !== false) await refreshList();
+    b.disabled = false;
+  });
+  const off = async (on) => {
+    const day = $("#offDay").value, msg = $("#offMsg");
+    if (!day) { msg.textContent = "日付を選んでください"; return; }
+    if (!LIVE) { msg.textContent = "見本表示のため変更は行いません"; return; }
+    const r = await api({ op:"dayoff", day, off: on }).catch(() => ({ ok:false }));
+    if (r.ok === false) { msg.textContent = r.error || "設定できませんでした"; return; }
+    state.daysOff = r.days_off || state.daysOff;
+    msg.textContent = on ? "休載にしました" : "休載を外しました";
+    await refreshList();
+  };
+  const s = $("#offSet"), c = $("#offClear");
+  if (s) s.onclick = () => off(true);
+  if (c) c.onclick = () => off(false);
+}
+function loadArticles(list){
+  const posts = list.posts || [];
+  $("#artList").innerHTML = posts.length ? posts.map(p =>
+    `<div class="row" data-open-post="${p.id}"><div class="t">${esc(p.title)}</div>${statusPill(p.status)}</div>`).join("")
+    : '<div class="empty">記事はありません</div>';
+  wireOpeners();
+}
+function copyText(label, text){
+  return `<button class="btn small" data-copy="${esc(text || "")}">${label}をコピー</button>`;
+}
+async function openPost(id){
+  let post = (state.list?.posts || []).find(p => String(p.id) === String(id));
+  if (LIVE && post && !post.body_md) {
+    const d = await api({ op:"post", id: post.id }).catch(() => null);
+    if (d && d.post) post = { ...post, ...d.post };
+  }
+  if (!post) return;
+  const header = post.header || (post.post_images || []).find(i => i.kind === "header" && i.url) || null;
+  const tags = (post.hashtags || []).map(t => String(t).replace(/^#+/, ""));
+  const el = $("#artDetail");
+  el.innerHTML = `
+    <button class="backlink" id="artBack">← 一覧に戻る</button>
+    <h2>${esc(post.title)}</h2>
+    ${header && header.url ? `<div style="margin:10px 0"><img src="${esc(header.url)}" alt="見出し画像" style="width:100%;max-width:640px;border-radius:12px;display:block">
+      <div style="margin-top:8px"><button class="btn small" id="hdrSave">見出し画像を保存</button></div></div>` : ""}
+    <div>${tags.map(t => `<span class="tagchip">#${esc(t)}</span>`).join("")}</div>
+    <div class="copyset" style="margin:12px 0">
+      ${copyText("タイトル", post.title)}
+      ${copyText("本文", post.body_md || "")}
+      <button class="btn small" id="richCopy">本文を書式付きでコピー</button>
+      ${copyText("ハッシュタグ", tags.map(t => "#" + t).join(" "))}
+      ${copyText("X投稿文", post.x_text || "")}
+      ${post.x_text ? `<a class="btn small" style="text-decoration:none" target="_blank" rel="noopener" href="https://x.com/intent/post?text=${encodeURIComponent(post.x_text)}">Xの投稿画面を開く</a>` : ""}
+      <a class="btn small" style="text-decoration:none" target="_blank" rel="noopener" href="https://note.com/notes/new">noteの作成画面を開く</a>
+    </div>
+    <div class="body">${esc(post.body_md || "（本文は未取得です）")}</div>`;
+  el.classList.add("on");
+  $("#artBack").addEventListener("click", () => el.classList.remove("on"));
+  const hs = $("#hdrSave", el);
+  if (hs && header && header.url) hs.addEventListener("click", async () => {
+    try {
+      const blob = await (await fetch(header.url)).blob();
+      const file = new File([blob], header.file_name || "header.png", { type: blob.type || "image/png" });
+      if (/iPhone|iPad|Android/i.test(navigator.userAgent) && navigator.canShare && navigator.canShare({ files:[file] })) { await navigator.share({ files:[file] }); }
+      else { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+      hs.textContent = "保存しました";
+    } catch { hs.textContent = "保存できませんでした（画像を長押し／右クリックでも保存できます）"; }
+  });
+  wireCopy(el);
+  const rc = $("#richCopy", el);
+  if (rc) rc.addEventListener("click", async () => {
+    const md = post.body_md || "";
+    const html = md.split(/\n{2,}/).map(block => {
+      const t = esc(block.trim());
+      if (!t) return "";
+      if (t.startsWith("### ")) return `<h3>${t.slice(4)}</h3>`;
+      if (t.startsWith("## ")) return `<h2>${t.slice(3)}</h2>`;
+      if (t.startsWith("# ")) return `<h1>${t.slice(2)}</h1>`;
+      if (t.startsWith("- ") || t.startsWith("・")) return `<ul>${t.split("\n").map(l => `<li>${l.replace(/^(- |・)/, "")}</li>`).join("")}</ul>`;
+      return `<p>${t.replace(/\n/g, "<br>")}</p>`;
+    }).join("");
+    try {
+      await navigator.clipboard.write([new ClipboardItem({
+        "text/html": new Blob([html], { type: "text/html" }),
+        "text/plain": new Blob([md], { type: "text/plain" })
+      })]);
+      rc.textContent = "コピーしました";
+    } catch { rc.textContent = "このブラウザでは書式付きコピーに対応していません"; }
+    setTimeout(() => { rc.textContent = "本文を書式付きでコピー"; }, 1800);
+  });
+  document.querySelector('[data-page="note"]').click();
+  $$("#noteTabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === "articles"));
+  ["note-analytics","note-schedule","note-articles"].forEach(n => document.getElementById(n).style.display = n === "note-articles" ? "" : "none");
+  el.scrollIntoView({ behavior:"smooth", block:"start" });
+}
+
+/* ================= think / ai lists ================= */
+async function loadThink(tab){
+  state.thinkTab = tab;
+  $("#thinkDetail").classList.remove("on");
+  const el = $("#thinkList");
+  el.innerHTML = '<div class="sk"></div><div class="sk"></div>';
+  if (tab === "morning") {
+    const d = await apiOrSample({ op:"notion_list", target:"morning", limit:10 });
+    const days = d.items || [];
+    el.innerHTML = days.length ? days.map(i => `<div class="row" data-morning-day="${i.id}"><div class="t">${esc(i.title)}</div><div class="m">記事一覧を開く</div></div>`).join("") : '<div class="empty">未取得です</div>';
+    $$("[data-morning-day]", el).forEach(r => r.addEventListener("click", async () => {
+      const dd = await apiOrSample({ op:"notion_list", target:"morning", parent: r.dataset.morningDay, limit:10 });
+      el.innerHTML = (dd.items || []).map(i => `<div class="row" data-page-open="${i.id}"><div class="t">${esc(i.title)}</div></div>`).join("") || '<div class="empty">記事がありません</div>';
+      wirePageOpeners("#thinkDetail");
+    }));
+    return;
+  }
+  const d = await apiOrSample({ op:"notion_list", target: tab, limit:10 });
+  el.innerHTML = (d.items || []).length ? d.items.map(i => `<div class="row" data-page-open="${i.id}"><div class="t">${esc(i.title)}</div></div>`).join("") : '<div class="empty">未取得です</div>';
+  wirePageOpeners("#thinkDetail");
+}
+async function loadAi(tab){
+  state.aiTab = tab;
+  $("#aiDetail").classList.remove("on");
+  const el = $("#aiList");
+  el.innerHTML = '<div class="sk"></div><div class="sk"></div>';
+  const d = await apiOrSample({ op:"notion_list", target: tab, limit:10 });
+  el.innerHTML = (d.items || []).length ? d.items.map(i => `<div class="row" data-page-open="${i.id}"><div class="t">${esc(i.title)}</div></div>`).join("") : '<div class="empty">未取得です</div>';
+  wirePageOpeners("#aiDetail");
+}
+function blocksToHtml(blocks){
+  if (!Array.isArray(blocks) || !blocks.length) return '<div class="empty">本文はありません（一覧の項目のみの記録です）</div>';
+  return blocks.map(b => {
+    const t = esc(b.text || b.plain_text || "");
+    if (!t) return "";
+    if (b.type === "heading_1") return `<h2>${t}</h2>`;
+    if (b.type === "heading_2") return `<h3 style="color:var(--ink);font-size:16px;margin-top:14px">${t}</h3>`;
+    if (b.type === "bulleted_list_item" || b.type === "numbered_list_item") return `<div style="padding-left:16px">・${t}</div>`;
+    return `<p style="margin:6px 0">${t}</p>`;
+  }).join("");
+}
+function wirePageOpeners(detailSel){
+  $$("[data-page-open]").forEach(r => r.addEventListener("click", async () => {
+    const el = $(detailSel);
+    el.innerHTML = '<div class="sk"></div><div class="sk"></div>'; el.classList.add("on");
+    const d = await apiOrSample({ op:"notion_page", id: r.dataset.pageOpen }).catch(() => ({ ok:false }));
+    if (!d.ok) { el.innerHTML = '<div class="err">本文を取得できませんでした</div>'; return; }
+    el.innerHTML = `<button class="backlink" onclick="this.parentElement.classList.remove('on')">← 閉じる</button>
+      <h2>${esc(d.page.title || "")}</h2><div class="body" style="white-space:normal">${blocksToHtml(d.page.blocks)}</div>`;
+    el.scrollIntoView({ behavior:"smooth", block:"start" });
+  }));
+}
+
+/* ================= notify ================= */
+function loadNotify(list){
+  const tasks = list.tasks || [];
+  const el = $("#notifyList");
+  el.innerHTML = tasks.length ? tasks.map(t =>
+    `<div class="rows"><div class="row" data-open-task="${t.id}"><div class="t">${esc(t.title)}</div><div class="m">${t.seen_at ? "既読" : "未読"}</div></div></div>`).join("")
+    : '<div class="empty">お知らせはありません</div>';
+  wireOpeners();
+}
+async function openTask(id){
+  const t = (state.list?.tasks || []).find(x => String(x.id) === String(id));
+  if (!t) return;
+  const el = $("#notifyDetail");
+  const opts = (Array.isArray(t.options) && t.options.length) ? t.options.map(String) : ((t.kind === "decision" || t.kind === "deadline") ? ["OK", "見送り"] : []);
+  const links = Array.isArray(t.links) ? t.links : [];
+  el.innerHTML = `
+    <button class="backlink" onclick="this.parentElement.classList.remove('on')">← 閉じる</button>
+    <h2 style="font-size:17px;font-weight:900;line-height:1.5">${esc(t.title)}</h2>
+    <div class="body" style="font-size:14px">${esc(t.body || "")}</div>
+    ${t.detail ? `<div class="mini" style="margin:6px 0">${esc(t.detail)}</div>` : ""}
+    ${t.copy_text ? `<div style="margin:8px 0"><div class="body" style="font-size:13.5px;background:#faf9fe;border-radius:10px;padding:8px 10px">${esc(t.copy_text)}</div><button class="btn small" data-copy="${esc(t.copy_text)}" style="margin-top:6px">コピー</button></div>` : ""}
+    ${links.length ? `<div style="margin:8px 0">${links.map(l => `<a class="btn small" style="text-decoration:none;margin:0 6px 6px 0;display:inline-block" target="_blank" rel="noopener" href="${esc(l.url || "")}">${esc(l.title || l.url || "リンク")}</a>`).join("")}</div>` : ""}
+    ${t.reason ? `<div class="mini" style="margin:6px 0">おすすめの理由：${esc(t.reason)}</div>` : ""}
+    ${opts.length ? `<div class="optrow" id="ansOpts">${opts.map(o => `<button class="btn small ${o === t.recommended ? "sel" : ""}" data-ans="${esc(o)}">${esc(o)}${o === t.recommended ? "（おすすめ）" : ""}</button>`).join("")}</div>` : ""}
+    <textarea class="ans" id="ansNote" placeholder="コメント（任意）"></textarea>
+    <div style="margin-top:10px;display:flex;gap:8px">
+      <button class="btn primary" id="ansSend">送信</button>
+      <button class="btn" id="ansSeen">既読にする</button>
+    </div>
+    <div class="mini" id="ansMsg" style="margin-top:8px"></div>`;
+  el.classList.add("on");
+  wireCopy(el);
+  document.querySelector('[data-page="notify"]').click();
+  /* 選択肢があればおすすめを初期選択。選択肢がない依頼・お知らせは「完了・確認」（done）で返す */
+  let chosen = opts.length ? (opts.includes(t.recommended) ? t.recommended : "") : "done";
+  $$("#ansOpts button", el).forEach(b => b.addEventListener("click", () => { chosen = b.dataset.ans; $$("#ansOpts button", el).forEach(x => x.classList.toggle("sel", x === b)); }));
+  $("#ansSend", el).addEventListener("click", async () => {
+    if (!LIVE) { $("#ansMsg", el).textContent = "見本表示のため送信は行いません"; return; }
+    const note = $("#ansNote", el).value.trim();
+    const answer = chosen || (note ? "コメントのみ" : "");
+    if (!answer) { $("#ansMsg", el).textContent = "選択肢を選ぶか、コメントを書いてください"; return; }
+    const r = await api({ op:"answer", id: t.id, answer, note }).catch(() => ({ ok:false }));
+    $("#ansMsg", el).textContent = r.ok ? "送信しました" : (r.error ? "送信できませんでした（" + r.error + "）" : "送信できませんでした");
+    if (r.ok) await refreshList();
+  });
+  $("#ansSeen", el).addEventListener("click", async () => {
+    if (!LIVE) { $("#ansMsg", el).textContent = "見本表示のため変更は行いません"; return; }
+    const r = await api({ op:"seen", id: t.id }).catch(() => ({ ok:false }));
+    $("#ansMsg", el).textContent = r.ok ? "既読にしました" : "変更できませんでした";
+    if (r.ok) await refreshList();
+  });
+  el.scrollIntoView({ behavior:"smooth", block:"start" });
+}
+
+/* ================= shared wiring ================= */
+function wireCopy(root){
+  $$("[data-copy]", root).forEach(b => b.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy); const old = b.textContent; b.textContent = "コピーしました"; setTimeout(() => { b.textContent = old; }, 1600); }
+    catch { b.textContent = "コピーできませんでした"; }
+  }));
+}
+function wireOpeners(){
+  $$("[data-open-post]").forEach(r => r.onclick = () => openPost(r.dataset.openPost));
+  $$("[data-open-task]").forEach(r => r.onclick = () => openTask(r.dataset.openTask));
+  $$("[data-open-morning]").forEach(r => r.onclick = () => {
+    document.querySelector('[data-page="think"]').click();
+    loadThink("morning");
+  });
+}
+
+/* ================= push (既存デスクと同じ sw.js / VAPID公開鍵) ================= */
+const VAPID = "BIXdXj-uF1Y3r-6b9wctTlkeBE7L8VqdXwvg7UsJ0SM2v4JYkIQ8sU6K3eeLTE_3EZT6JRCZtgb-TK9jImruLjY";
+const b64u = s => { const p = "=".repeat((4 - s.length % 4) % 4); const b = (s + p).replace(/-/g, "+").replace(/_/g, "/"); const raw = atob(b); const arr = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i); return arr; };
+async function pushInit(){
+  const msg = $("#pushMsg"); if (!msg) return;
+  const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  if (!supported) { msg.textContent = "この端末・ブラウザではプッシュ通知に対応していません"; return; }
+  try { await navigator.serviceWorker.register("sw.js", { scope: "./" }); } catch {}
+  const wire = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
+  wire("pushOn", async () => {
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") { msg.textContent = "通知が許可されませんでした"; return; }
+      const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID) });
+      if (LIVE) await api({ op:"subscribe", sub: sub.toJSON() });
+      msg.textContent = "通知をオンにしました";
+    } catch (e) { msg.textContent = "オンにできませんでした"; }
+  });
+  wire("pushOff", async () => {
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) { if (LIVE) await api({ op:"unsubscribe", endpoint: sub.endpoint }); await sub.unsubscribe(); }
+      msg.textContent = "通知をオフにしました";
+    } catch { msg.textContent = "オフにできませんでした"; }
+  });
+  wire("pushTest", async () => {
+    if (!LIVE) { msg.textContent = "見本表示のため送信は行いません"; return; }
+    const r = await api({ op:"testpush" }).catch(() => ({ ok:false }));
+    msg.textContent = r.ok === false ? "送れませんでした" : "テスト通知を送りました";
+  });
+  /* 既存の購読があればサーバーへ再登録（既存デスクと同じ挙動） */
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    if (Notification.permission === "granted") {
+      const sub = await reg.pushManager.getSubscription();
+      if (sub && LIVE) api({ op:"subscribe", sub: sub.toJSON() }).catch(() => {});
+    }
+  } catch {}
+}
+
+/* ================= X free post ================= */
+function xFreeInit(){
+  const ta = $("#xFree"), a = $("#xFreeOpen");
+  if (!ta || !a) return;
+  ta.addEventListener("input", () => { a.href = "https://x.com/intent/post?text=" + encodeURIComponent(ta.value); });
+}
+
+/* ================= boot ================= */
+const state = { list:null, lists:null, thinkTab:"morning", aiTab:"kyogi", daysOff:[] };
+document.body.classList.toggle("sample", !LIVE);
+(async () => {
+  try {
+    await loadHome();
+  } catch (e) {
+    $("#homeReactions").innerHTML = `<div class="err">データを取得できませんでした（${esc(e.message || e)}）</div>`;
+  }
+  loadThink("morning");
+  loadAi("kyogi");
+  pushInit();
+  xFreeInit();
+})();
+</script>
+</body>
+</html>

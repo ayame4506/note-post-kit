@@ -5,6 +5,7 @@
 import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 import { encodeHex } from "jsr:@std/encoding@1.0.5/hex";
+import { notionOp } from "./notion.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1 });
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -12,10 +13,11 @@ const ORIGINS = ["https://ayame4506.github.io"];
 const RSS = "https://note.com/now404ing/rss";
 const cors = (req: Request) => {
   const o = req.headers.get("origin") ?? "";
-  return { "Access-Control-Allow-Origin": ORIGINS.includes(o) ? o : ORIGINS[0], "Access-Control-Allow-Headers": "content-type, apikey, authorization", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin", "Cache-Control": "no-store" };
+  return { "Access-Control-Allow-Origin": ORIGINS.includes(o) ? o : ORIGINS[0], "Access-Control-Allow-Headers": "content-type, apikey, authorization, x-muse-key", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin", "Cache-Control": "no-store" };
 };
 const json = (req: Request, o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...cors(req), "Content-Type": "application/json" } });
 const SHOWN = ["draft", "ready", "published"];
+const NOTION_OPS = ["notion_list", "notion_lists", "notion_page"];
 
 /* ---------- RSSで公開判定 ---------- */
 const unent = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").trim();
@@ -62,6 +64,30 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json(req, { error: "POST only" }, 405);
   const body = await req.json().catch(() => ({}));
   const key = typeof body.key === "string" ? body.key : "";
+  // Muse専用：本文に key がなく x-muse-key ヘッダーがあるときだけ。既存の private.muse_ok（RPC用と同じ確認）で照合し、
+  // 使えるのは Notion の読み取り（notion_list・notion_lists・notion_page）だけ。編集デスクの合言葉の確認はこの下で従来どおり
+  const museKey = req.headers.get("x-muse-key") ?? "";
+  if (key.length < 20 && museKey) {
+    // 照合は既存のRPC関数 public.muse_ping（中で private.muse_ok を使う）をHTTPで呼ぶ。
+    // DBへの直接接続（起動直後にまれに数十秒止まる）を使わないので、Museの呼び出しはDB接続なしで完結する
+    const t0 = Date.now();
+    let matched = false;
+    try {
+      const { data, error } = await Promise.race([
+        sb.rpc("muse_ping", { p_key: museKey }),
+        new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), 8000)),
+      ]) as any;
+      if (error) throw new Error(String(error.message ?? error));
+      matched = Array.isArray(data) ? data[0]?.matched === true : data?.matched === true;
+    } catch (e) {
+      console.log(`muse_ping failed ${Date.now() - t0}ms ${String((e as Error).message)}`);
+      return json(req, { error: "認証の確認に時間がかかっています。もう一度試してください" }, 503);
+    }
+    console.log(`muse_ping ${Date.now() - t0}ms`);
+    if (!matched) return json(req, { error: "forbidden" }, 403);
+    if (NOTION_OPS.includes(body.op)) return json(req, await notionOp(body));
+    return json(req, { error: "この操作はMuseのキーでは使えません" }, 403);
+  }
   if (key.length < 20) return json(req, { error: "forbidden" }, 403);
   const h = encodeHex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))));
   const ok = await sql`select 1 from private.site_keys where key_sha256 = ${h} and active`;
@@ -181,5 +207,7 @@ Deno.serve(async (req) => {
     await sql`select private.push_send('テスト通知', 'アイコンの件数バッジが出ているか確認してください', './#notify')`;
     return json(req, { ok: true });
   }
+  // Notionの読み取り（追加のみ。指定の6か所だけ・読み取り専用。トークンは Secrets の NOTION_TOKEN）
+  if (NOTION_OPS.includes(body.op)) return json(req, await notionOp(body));
   return json(req, { error: "bad request" }, 400);
 });
